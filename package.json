@@ -1,0 +1,8 @@
+{
+ "name":"vesper-browser-tests",
+ "private":true,
+ "type":"module",
+ "description":"Local development and acceptance checks, separate from the Windows executable",
+ "scripts":{"format":"prettier --write web/*.js web/*.html web/*.css tests/*.cjs"},
+ "devDependencies":{"playwright-core":"1.65.2","prettier":"^3.5.0"}
+}

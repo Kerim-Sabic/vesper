@@ -1,0 +1,15 @@
+/target/
+/checks/
+/dist/
+/node_modules/
+*.log
+/verification/
+/PLAN.md
+/design/prompts.md
+**/__pycache__/
+*.pyc
+.env
+.env.*
+*.pem
+*.pfx
+*.key

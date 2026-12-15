@@ -1,0 +1,187 @@
+/* Sharp detail. Everything lives inside #viewer, which is dark in both themes,
+   and reuses the glass look of #view-tools and #screen-info from app.css. */
+
+/* Viewer button: same glass as its neighbours, accent while picking. */
+#viewer #view-tools .lens-btn[aria-pressed="true"],
+#viewer #view-tools .lens-btn[aria-pressed="true"]:hover {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--on);
+}
+.lens-btn.lens-wait:not([aria-pressed="true"]) {
+  color: #d4cbff;
+}
+.lens-armed #screen-video,
+.lens-armed #viewport,
+.lens-armed #viewport.pixels video {
+  cursor: crosshair;
+}
+.lens-armed #view-tools,
+.lens-attn #screen-info {
+  opacity: 1 !important;
+}
+
+/* Presenter opt-in, inside the info pill so it wraps with it on small screens. */
+#screen-info .lens-chip {
+  min-height: 24px;
+  padding: 0 9px 0 7px;
+  gap: 5px;
+  border-radius: 7px;
+  background: #ffffff1f;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+#screen-info .lens-chip:hover {
+  background: #ffffff38;
+}
+#screen-info .lens-chip svg {
+  width: 14px;
+  height: 14px;
+}
+#screen-info .lens-chip[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on);
+}
+#screen-info .lens-chip.want {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+/* Status line, above the tool row. */
+.lens-note {
+  position: absolute;
+  z-index: 7;
+  left: 50%;
+  bottom: 64px;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 32px);
+  padding: 7px 13px;
+  border-radius: 10px;
+  background: #181925e6;
+  border: 1px solid #ffffff29;
+  backdrop-filter: blur(20px);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  pointer-events: none;
+}
+
+/* The crop. Sized from the viewer (set by lens.js) so it also fits fullscreen. */
+.lens-card {
+  position: absolute;
+  z-index: 6;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 9px;
+  max-width: calc(var(--lens-w, 100vw) - 24px);
+  background: #12131cf2;
+  border: 1px solid #ffffff29;
+  border-radius: 16px;
+  box-shadow: 0 22px 70px #000b;
+  color: #fff;
+}
+.lens-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.lens-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  padding-left: 4px;
+  font-size: 14px;
+}
+.lens-title svg {
+  color: #d4cbff;
+  width: 18px;
+  height: 18px;
+}
+.lens-title b {
+  font-weight: 650;
+  white-space: nowrap;
+}
+.lens-meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #b9b8c8;
+  font-size: 12px;
+}
+.lens-card button {
+  min-height: 36px;
+  border-radius: 10px;
+  background: #ffffff1a;
+  color: #fff;
+  font-size: 13px;
+  padding: 0 12px;
+}
+.lens-card button:hover {
+  background: #ffffff33;
+}
+.lens-card .lens-close {
+  width: 38px;
+  padding: 0;
+  flex: none;
+}
+.lens-body {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  background: #07070b;
+  border-radius: 9px;
+  overflow: hidden;
+}
+.lens-body img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: calc(var(--lens-w, 100vw) - 24px - 18px);
+  max-height: max(72px, calc(var(--lens-h, 100vh) - 196px));
+  user-select: none;
+}
+
+@media (max-width: 555px) {
+  .lens-note {
+    bottom: 54px;
+  }
+  .lens-card {
+    padding: 7px;
+    gap: 7px;
+  }
+  .lens-card .lens-again {
+    display: none;
+  }
+  .lens-body img {
+    max-height: max(72px, calc(var(--lens-h, 100vh) - 188px));
+  }
+}
+
+/* Short windows (a phone held sideways): the crop becomes a full-bleed lightbox
+   that covers the tool row completely, instead of a thumbnail between them. */
+@media (max-height: 520px) {
+  .lens-card {
+    inset: 8px;
+    transform: none;
+    max-width: none;
+    padding: 7px;
+    gap: 7px;
+  }
+  .lens-body {
+    flex: 1;
+  }
+  .lens-body img {
+    max-width: calc(var(--lens-w, 100vw) - 32px);
+    max-height: max(72px, calc(var(--lens-h, 100vh) - 76px));
+  }
+}

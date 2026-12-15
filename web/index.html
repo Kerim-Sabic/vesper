@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Vesper</title>
+    <link rel="icon" href="/mark.svg" />
+    <link rel="stylesheet" href="/app.css" />
+    <link rel="stylesheet" href="/lens.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand"><img alt="" src="/mark.svg" />Vesper</div>
+      <div class="privacy" data-i="lock">Private room</div>
+      <span class="spacer"></span>
+      <button
+        id="status"
+        class="plain"
+        data-i="pulse"
+        title="Connection details"
+        hidden
+      >
+        <span></span>
+      </button>
+      <button
+        id="friends"
+        class="plain"
+        data-i="person"
+        title="Friends"
+        aria-label="Friends"
+      >
+        <span>Friends</span>
+      </button>
+      <button
+        id="theme"
+        class="icon"
+        data-i="sun"
+        aria-label="Light theme"
+        title="Light theme"
+      ></button>
+      <button
+        id="settings"
+        class="icon"
+        data-i="gear"
+        title="Settings"
+        aria-label="Settings"
+      ></button>
+      <button
+        id="chat-toggle"
+        class="icon"
+        data-i="chat"
+        title="Room chat"
+        aria-label="Room chat"
+        aria-expanded="true"
+      ></button>
+    </header>
+    <main>
+      <section class="room" aria-label="Call">
+        <div class="stage" id="stage" data-cover="lookout">
+          <div class="backdrop"></div>
+          <div id="lobby">
+            <button
+              class="glass"
+              id="scenes"
+              data-i="scene"
+              aria-label="Choose a backdrop"
+              title="Choose a backdrop"
+            ></button>
+            <div class="welcome">
+              <h1 id="room-title">The Lookout</h1>
+              <div class="actions">
+                <button id="invite" class="primary" data-i="invite">
+                  Invite a friend
+                </button>
+                <button id="join" class="glass" data-i="join">
+                  Join with code
+                </button>
+              </div>
+            </div>
+          </div>
+          <div id="recovering" role="status" hidden>
+            <strong>Reconnecting…</strong
+            ><span>Your microphone, camera and screen are off.</span>
+          </div>
+          <div id="pair" hidden>
+            <div id="voice-cards">
+              <div class="voice-card" id="self-card">
+                <span class="avatar self"></span
+                ><strong id="self-label"></strong
+                ><span class="voice-state" id="self-mic"></span>
+              </div>
+              <div class="voice-card" id="friend-card">
+                <span class="avatar peer"></span
+                ><strong id="friend-label"></strong
+                ><span class="voice-state" id="friend-mic"></span>
+              </div>
+            </div>
+            <button id="talk" class="primary" data-i="mic">Turn on mic</button>
+          </div>
+          <div id="media" hidden>
+            <div id="cameras">
+              <figure id="local-tile" hidden>
+                <video id="local-cam" muted autoplay playsinline></video>
+                <figcaption>You</figcaption>
+              </figure>
+              <figure id="remote-tile" hidden>
+                <video id="remote-cam" muted autoplay playsinline></video>
+                <figcaption id="camera-name">Friend</figcaption>
+              </figure>
+            </div>
+            <div id="viewer" hidden>
+              <div id="viewport">
+                <video id="screen-video" autoplay muted playsinline></video>
+              </div>
+              <div id="screen-info">
+                <span id="screen-label"></span
+                ><button id="frame-stats" title="View stream details"></button>
+              </div>
+              <div id="view-tools">
+                <button
+                  id="switch-screen"
+                  data-i="swap"
+                  title="Switch screen"
+                  aria-label="Switch screen"
+                  hidden
+                ></button>
+                <button
+                  id="frame"
+                  data-i="scene"
+                  title="Send a lossless PNG of your current screen to chat"
+                >
+                  Send full frame
+                </button>
+                <button id="zoom" title="See the stream at its original size">
+                  1:1
+                </button>
+                <button
+                  id="fullscreen"
+                  data-i="expand"
+                  title="Toggle fullscreen"
+                  aria-label="Toggle fullscreen"
+                ></button>
+              </div>
+            </div>
+          </div>
+          <audio id="voice" autoplay></audio><audio id="sound" autoplay></audio>
+          <button id="unblock" class="primary" hidden>Play audio</button>
+        </div>
+        <div class="deck">
+          <button id="profile" class="plain" title="Edit your name">
+            <span class="avatar self"></span
+            ><span class="lines"
+              ><strong id="me">You</strong
+              ><small id="self-status">Mic off</small></span
+            >
+          </button>
+          <div class="controls">
+            <div class="split">
+              <button
+                id="mic"
+                data-i="mute"
+                title="Turn on microphone"
+                aria-label="Turn on microphone"
+                aria-pressed="false"
+              ></button>
+              <button
+                class="more"
+                id="voice-settings"
+                data-i="up"
+                aria-label="Audio settings"
+                title="Audio settings"
+              ></button>
+            </div>
+            <button
+              id="cam"
+              data-i="nocam"
+              aria-label="Turn on camera"
+              title="Turn on camera"
+              aria-pressed="false"
+            ></button>
+            <div class="split">
+              <button
+                id="share"
+                data-i="screen"
+                title="Share screen"
+                aria-label="Share screen"
+              >
+                <span>Share screen</span>
+              </button>
+              <button
+                class="more"
+                id="quality"
+                data-i="up"
+                aria-label="Screen quality"
+                title="Screen quality"
+              ></button>
+            </div>
+            <button
+              id="hangup"
+              data-i="leave"
+              title="Leave call"
+              aria-label="Leave call"
+              hidden
+            ></button>
+          </div>
+          <button
+            id="preset"
+            class="plain"
+            title="Screen quality"
+            data-i="screen"
+          >
+            <span id="preset-name"></span>
+          </button>
+        </div>
+      </section>
+      <aside id="panel" aria-label="Conversation">
+        <nav>
+          <button data-i="chat" id="chat-tab" aria-pressed="true">Chat</button>
+          <button data-i="folder" id="files-tab" aria-pressed="false">
+            Files
+          </button>
+          <span class="spacer"></span>
+          <button
+            class="icon"
+            id="hide-panel"
+            data-i="collapse"
+            aria-label="Hide conversation"
+            title="Hide conversation"
+          ></button>
+        </nav>
+        <div id="timeline">
+          <div id="empty">
+            <svg viewBox="0 0 132 100" class="plane" aria-hidden="true">
+              <path
+                d="M5 86c26 8 42-12 33-20s-20 7-3 12c15 5 26-8 34-17"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-dasharray="3 6"
+                fill="none"
+              />
+              <path d="M40 34 114 10 83 80 68 53Z" fill="#c5b6ff" />
+              <path d="M40 34 114 10 64 46Z" fill="#e3dbff" />
+              <path d="m64 46-1 22 9-11 42-47Z" fill="#8f76e6" />
+              <path d="M63 68 81 55 72 51Z" fill="#625198" />
+              <path d="M70 51 114 10 83 80Z" fill="#b19af9" />
+              <path
+                fill="#a690ed"
+                d="M39 4q0 9 8 9-8 0-8 9 0-9-8-9 8 0 8-9m67 51q0 7 7 7-7 0-7 7 0-7-7-7 7 0 7-7"
+              />
+            </svg>
+            <h2 id="empty-title">Room chat</h2>
+            <p id="empty-copy">
+              Messages and files shared during your call will appear here.
+            </p>
+          </div>
+          <div id="messages" role="log" aria-live="polite"></div>
+          <div id="files" hidden></div>
+        </div>
+        <div class="composer-wrap">
+          <div id="transfer" role="status" hidden></div>
+          <form id="composer">
+            <input type="file" id="file" hidden />
+            <button
+              type="button"
+              id="attach"
+              class="icon"
+              data-i="clip"
+              aria-label="Share a file"
+              title="Share a file up to 64 MiB"
+            ></button>
+            <textarea
+              id="draft"
+              rows="1"
+              maxlength="4000"
+              aria-label="Message"
+              placeholder="Message the room…"
+            ></textarea>
+            <button
+              id="send"
+              class="icon"
+              data-i="send"
+              type="submit"
+              aria-label="Send message"
+              title="Send message"
+            ></button>
+          </form>
+        </div>
+      </aside>
+    </main>
+    <dialog id="dialog" aria-labelledby="dialog-title">
+      <div class="dialog-title">
+        <h2 id="dialog-title"></h2>
+        <button
+          class="icon"
+          id="close"
+          data-i="close"
+          aria-label="Close"
+        ></button>
+      </div>
+      <section id="friends-pane" hidden>
+        <div id="friend-option" hidden>
+          <p id="friend-prompt"></p>
+          <small id="friend-key"></small>
+          <small
+            >Exchange calling addresses on this PC. Your friend can ring you
+            while Vesper is open. You choose whether to answer.</small
+          >
+          <button id="offer" class="primary wide" data-i="invite">
+            Send friend request
+          </button>
+        </div>
+        <small id="directory-info" role="status"></small>
+        <small id="my-key"></small
+        ><button id="reset-key" class="wide" hidden>
+          Reset calling identity
+        </button>
+        <div id="contact-list"></div>
+      </section>
+      <section id="ring-pane" hidden>
+        <p id="ring-name"></p>
+        <small>Microphone, camera and screen start off.</small>
+        <div class="ring-actions">
+          <button id="answer" class="primary">Answer</button
+          ><button id="reject">Decline</button>
+        </div>
+      </section>
+      <section id="host-pane">
+        <p>
+          Send this one-time code to your friend. They can paste it into
+          <b>Join with code</b> in their copy of Vesper.
+        </p>
+        <textarea
+          id="code"
+          rows="4"
+          readonly
+          aria-label="Invite code"
+          placeholder="Connecting…"
+        ></textarea>
+        <small id="expiry"></small>
+        <button class="primary wide" data-i="copy" id="copy" disabled>
+          Copy invite code
+        </button>
+        <button class="plain wide" id="cancel-invite">Cancel invite</button>
+      </section>
+      <form id="join-pane">
+        <p>
+          Paste the private code your friend sent you. Your microphone and
+          camera start off.
+        </p>
+        <textarea
+          id="ticket"
+          maxlength="512"
+          placeholder="V1-…"
+          rows="4"
+          required
+          aria-label="Friend’s invite code"
+          spellcheck="false"
+          autocomplete="off"
+        ></textarea>
+        <button class="primary wide" data-i="join" id="connect" type="submit">
+          Join room
+        </button>
+      </form>
+      <section id="scene-pane">
+        <button data-choice="lookout">
+          <img src="/lookout.png" alt="" />The Lookout
+        </button>
+        <button data-choice="orbit">
+          <img src="/orbit.png" alt="" />In Orbit
+        </button>
+        <button data-choice="sundown">
+          <img src="/sundown.png" alt="" />Sundown
+        </button>
+      </section>
+      <form id="settings-pane">
+        <label
+          >Display name<input
+            id="name"
+            maxlength="28"
+            autocomplete="off"
+            placeholder="Your name"
+        /></label>
+        <label
+          >Voice mode<select id="voice-mode">
+            <option value="voice">Clear voice</option>
+            <option value="studio">Studio</option>
+          </select></label
+        >
+        <small
+          >Clear voice reduces noise and echo. Studio requests unprocessed
+          stereo where available. Use headphones for Studio. Both modes request
+          48 kHz.</small
+        >
+        <label>Microphone<select id="mic-device"></select></label>
+        <label>Camera<select id="cam-device"></select></label>
+        <label id="speaker-row"
+          >Speakers<select id="speaker-device"></select
+        ></label>
+        <div class="mix">
+          <label
+            >Voice volume <output id="voice-value"></output
+            ><input id="voice-volume" type="range" min="0" max="100"
+          /></label>
+          <label
+            >Share audio <output id="sound-value"></output
+            ><input id="sound-volume" type="range" min="0" max="100"
+          /></label>
+        </div>
+        <button class="primary wide" type="submit">Save settings</button>
+      </form>
+      <form id="quality-pane">
+        <label
+          >Screen resolution<select id="resolution">
+            <option value="source">Source · original screen size</option>
+            <option value="4k">4K · up to 3840 × 2160</option>
+            <option value="1440">1440p · up to 2560 × 1440</option>
+            <option value="1080">1080p · up to 1920 × 1080</option>
+            <option value="720">720p · up to 1280 × 720</option>
+          </select></label
+        >
+        <label
+          >Frame rate<select id="rate">
+            <option value="120">Up to 120 fps · experimental</option>
+            <option value="60">Up to 60 fps</option>
+            <option value="30">Up to 30 fps</option>
+            <option value="15">Up to 15 fps</option>
+          </select></label
+        >
+        <label
+          >When bandwidth drops<select id="priority">
+            <option value="detail">Keep small text sharp</option>
+            <option value="motion">Keep motion smooth</option>
+          </select></label
+        >
+        <label class="check"
+          ><input id="protect" type="checkbox" />Protect voice when the network
+          slows</label
+        >
+        <small
+          >Slow file transfers and reduce video when needed. Restore quality as
+          the connection improves.</small
+        >
+        <label class="check"
+          ><input id="share-sound" type="checkbox" />Offer audio in the share
+          picker</label
+        >
+        <small
+          >Applies to your next share. Choose a tab for audio to avoid sending
+          your friend’s voice back to them.</small
+        >
+        <button type="submit" class="primary wide">Apply quality</button>
+      </form>
+      <section id="stats-pane">
+        <dl id="stats"></dl>
+        <p>
+          Screen statistics come from the viewer’s decoder. A still desktop can
+          use very few frames.
+        </p>
+      </section>
+      <div id="error" role="alert" hidden></div>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+  </body>
+</html>
