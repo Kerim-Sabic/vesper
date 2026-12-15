@@ -192,7 +192,7 @@ unsafe extern "system" fn callback(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -
             NOTIFY => {
                 let mut n = icon(hwnd);
                 n.uFlags = NIF_INFO;
-                n.dwInfoFlags = NIIF_INFO;
+                n.dwInfoFlags = NIIF_INFO | NIIF_NOSOUND;
                 fill(&mut n.szInfoTitle, "Incoming Vesper call");
                 fill(&mut n.szInfo, "Click to answer or decline in Vesper.");
                 Shell_NotifyIconW(NIM_MODIFY, &n);

@@ -1,0 +1,18 @@
+[package]
+name = "vesper-audio"
+version = "0.4.0"
+edition = "2024"
+publish = false
+description = "Vesper native voice: WASAPI capture and playback, Opus, jitter buffer, noise removal"
+
+[dependencies]
+anyhow = "1"
+cpal = "0.18"
+tokio = { version = "1", default-features = false, features = ["sync"] }
+# Opus 1.3.1 translated to Rust: no C toolchain, CMake or DLL needed.
+unsafe-libopus = "0.2"
+# RNNoise in Rust, for speech noise removal.
+nnnoiseless = { version = "0.5", default-features = false }
+
+[profile.release]
+opt-level = 3

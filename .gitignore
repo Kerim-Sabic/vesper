@@ -13,3 +13,6 @@
 *.pem
 *.pfx
 *.key
+
+/native/*/Cargo.lock
+/native/*/target/

@@ -1,88 +1,29 @@
-Vesper 0.3.0 | Windows preview
-Private calls for two people on Windows x64
+Vesper 0.4.0   |   Windows x64 native preview
 
-Both people need the same build, an internet connection and a current
-installation of Microsoft Edge. The portable preview is unsigned. Share invite
-codes only with people you trust. Keep using the same Edge profile.
+Both people need 0.4.0. Close Vesper 0.3 and its browser window before
+opening this EXE. Your old contacts are kept separate. Pair again once.
 
-1. Extract the ZIP and open Vesper.exe on each PC.
-2. One person selects Invite a friend and copies the one-time code.
-   Send it privately. Keep Vesper open. The code expires after 10 minutes.
-3. The other person selects Join with code, pastes it and selects Join room.
-4. Both select Turn on mic. Allow microphone access when prompted. Turn
-   the camera on separately if you want it. Use the red phone to leave.
+1. Open the EXE. It opens a Windows app. No separate Edge or FFmpeg download.
+2. Choose your name at the bottom left. Select your microphone and speakers.
+   Use Test microphone with headphones to hear a four-second private sample.
+3. Select Invite a friend, then Copy code. Send it privately. It expires
+   after ten minutes. Leave this window open.
+4. Your friend clicks Join with code, Paste code, then Request to join.
+   You click Accept. Both microphones start off. Each person clicks Turn mic on.
+5. To avoid codes next time choose Add friend and have your friend accept
+   the request. Both people need Vesper open to receive a saved call.
 
-Call again without a code
-During the first call, choose Add friend, then Send friend request.
-Your friend opens Accept friend, checks the displayed key with you,
-and confirms. On narrow windows use the person icon in the top bar. Next time open Friends and select Call.
-Both people need the app open. Answering a call starts with devices off.
-Use the small X beside a contact to forget them. Only save people
-you trust. Set a display name in Settings so friends recognize you.
+Share screen or camera opens a preview. Confirm the picture before it goes
+out. Only your microphone sends sound. The popup icon floats your friend's
+video above other windows. Esc exits fullscreen.
 
-Getting the best sound
-Open Settings. Clear voice runs a local AI noise filter. You can reduce
-keyboard clicks, calibrate gain and play back a short microphone test.
-Test recordings stay on this PC and are discarded on leaving Settings. With headphones in a
-quiet room, try Studio for unprocessed sound. Both request 48 kHz input.
-After granting device access you can select specific devices in Settings.
+Chat > Send file. Pick a new destination file to accept. Interrupted
+transfers can resume after sending the same file and choosing the same
+destination again. A verified SHA-256 is shown when the transfer finishes.
 
-Messages and desktop
-In Friends, choose the speech bubble beside a saved friend. Messages,
-reactions and file records are encrypted on this PC. Search by text or
-file name. Pending messages need both copies online together for delivery.
-Removing a friend also clears their messages here. Messages with unsaved
-people are temporary. The file records do not contain the actual files.
-Use Settings > Minimize to tray to stay available. Click the Vesper tray
-icon to show it again. Ctrl + Alt + Shift with M mutes, H hangs up, and V
-restores a hidden window. Settings shows which shortcuts are available.
-Closing the window exits the app.
+Use headphones. If one side cannot hear, check the microphone button, the speaker
+selection, the in-call listen control, Windows microphone access for desktop
+apps and the Windows sound mixer. The Windows desktop preview is unsigned.
+Download only from the official Vesper release on GitHub.
 
-Sharing a screen
-Choose Share screen and select a window, display or tab in the picker.
-The arrow next to Share screen opens quality settings. Source aims for
-the original pixel dimensions and up to 60 fps. A busy computer or slow
-network can lower the result. For tab audio, first turn on Offer audio in
-the share picker, then select your tab and explicitly include its audio.
-Sharing all system sound can send your friend's voice back to them.
-
-The live display shows what the viewer receives. Click 1:1 to read small
-text and drag to pan. Fullscreen hides the camera tiles. The presenter
-can choose Send full frame to share a PNG of the captured image in chat.
-
-For GPU sharing, connect first and choose NVIDIA, AMD or Intel in Screen
-quality. Requires a compatible Windows display, GPU driver and FFmpeg
-with ddagrab and the matching encoder on PATH. Check the display preview
-before confirming. Use browser mode for sound, tab sharing or Detail.
-4K60 and 1440p120 are targets. Check actual results on the receiving PC.
-
-Direct indicates a peer connection. Relay indicates the public fallback.
-Protect voice adapts the camera, screen and file speed to changing
-conditions. Public relays can be slow or unavailable. You can adjust
-your friend's voice and share audio independently in Settings.
-
-For small text, the presenter can select Allow detail on the screen.
-The viewer selects Detail and clicks the region to read. This sends a
-temporary lossless snapshot from the current capture. Select Detail on
-to revoke permission. It also expires after 15 minutes or when you stop
-sharing. Anyone viewing a screen can save what they see.
-
-Files and privacy
-Use the paperclip or drop one file at a time. Above 64 MiB the recipient
-chooses a destination and the file streams to disk. Pause and resume
-while both windows stay open. Available disk space and filesystem limits
-apply. Verified means the receiving app matched the SHA-256 digest.
-Only open files you trust. Download anything you want to keep before starting another call.
-The room view holds recent messages and small files in memory. Closing or
-reloading it ends the session. Preferences stay in the browser profile.
-
-Saved contacts and a Windows-protected calling key stay in this browser
-profile. If Windows cannot open a key, Friends offers Reset calling
-identity. Resetting clears saved contacts. Keep using the same browser profile.
-Changing the Vesper port or clearing site data may require pairing again.
-
-If interrupted, Vesper tries to reconnect for up to 40 seconds at a time.
-Turn your mic back on once reconnected. Resume large transfers or resend small files.
-If recovery fails, call again or use a new invite. Both people should keep
-the app open and check their internet connection. If the screen looks
-blurry, open Connection details and check the received size first.
+https://github.com/Kerim-Sabic/vesper/releases/tag/v0.4.0

@@ -37,28 +37,4 @@ fn main() {
     if env::var("CARGO_CFG_TARGET_OS").unwrap() == "windows" {
         windows_resources();
     }
-    let root = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("web");
-    println!("cargo:rerun-if-changed=web");
-    let mut table = String::from("match path {\n");
-    for item in fs::read_dir(root).unwrap() {
-        let path = item.unwrap().path();
-        let name = path.file_name().unwrap().to_str().unwrap();
-        let mime = match path.extension().and_then(|s| s.to_str()) {
-            Some("html") => "text/html; charset=utf-8",
-            Some("css") => "text/css; charset=utf-8",
-            Some("js") => "text/javascript; charset=utf-8",
-            Some("wasm") => "application/wasm",
-            Some("png") => "image/png",
-            Some("svg") => "image/svg+xml",
-            Some("woff2") => "font/woff2",
-            _ => continue,
-        };
-        table += &format!("\"/{name}\" => Some(({mime:?},include_bytes!({path:?}).as_slice())),\n");
-    }
-    table += "_=>None,}";
-    fs::write(
-        PathBuf::from(env::var_os("OUT_DIR").unwrap()).join("web.rs"),
-        table,
-    )
-    .unwrap();
 }
