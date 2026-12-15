@@ -1,6 +1,6 @@
 [package]
 name = "vesper"
-version = "0.2.2"
+version = "0.3.0"
 edition = "2024"
 publish = false
 
@@ -15,7 +15,7 @@ base64 = "0.22"
 anyhow = "1"
 bytes = "1"
 netdev = { version = "0.48", default-features = false }
-uuid = { version = "1", features = ["v4"] }
+uuid = { version = "1", features = ["v4","serde"] }
 
 [profile.dev]
 debug = 0
@@ -26,4 +26,4 @@ strip = true
 opt-level = 2
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61.2", features = ["Win32_Foundation","Win32_Security_Cryptography"] }
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation","Win32_Security_Cryptography","Win32_UI_WindowsAndMessaging","Win32_UI_Input_KeyboardAndMouse","Win32_UI_Shell","Win32_System_LibraryLoader","Win32_Graphics_Gdi"] }

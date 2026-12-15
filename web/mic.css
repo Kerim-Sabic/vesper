@@ -1,0 +1,77 @@
+/* Microphone lab inside the settings dialog. Uses the app's own tokens. */
+#mic-lab {
+  margin: 16px 0 4px;
+  padding: 2px 14px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+#mic-lab label.check {
+  margin: 14px 0 9px;
+}
+#mic-lab select:disabled,
+#mic-lab .check:has(input:disabled) {
+  opacity: 0.55;
+  cursor: default;
+}
+.lab-meter {
+  height: 8px;
+  margin: 14px 0 12px;
+  border-radius: 99px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.lab-meter span {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--green);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.08s linear;
+}
+.lab-meter span.hot {
+  background: #ee7786;
+}
+.lab-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+}
+.lab-actions button {
+  flex: 1;
+  min-width: 0;
+  padding: 0 10px;
+}
+#lab-status {
+  margin-top: 12px;
+  color: var(--ink);
+  min-height: 1.5em;
+}
+#lab-status:empty {
+  display: none;
+}
+#lab-cal {
+  margin-top: 8px;
+}
+#lab-reset {
+  min-height: 30px;
+  margin: 6px 0 0 -8px;
+  padding: 0 8px;
+  font-size: 13px;
+  color: var(--accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .lab-meter span {
+    transition: none;
+  }
+}
+
+@media (max-width: 440px) {
+  .lab-actions {
+    flex-direction: column;
+  }
+  .lab-actions button {
+    width: 100%;
+  }
+}

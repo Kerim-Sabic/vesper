@@ -5,6 +5,7 @@ import {
   healthOf,
   validHealth,
 } from "./adaptive.js";
+import { callTrack, plan } from "./mic-engine.js";
 
 const sizes = {
   source: [null, null, 80000000],
@@ -354,14 +355,10 @@ export class MediaSession {
     const v = ++this.version[i];
     const studio = this.prefs.voice === "studio";
     const device = (id) => (id ? { deviceId: { exact: id } } : {});
-    const audio = {
-      sampleRate: { ideal: 48000 },
-      channelCount: { ideal: studio ? 2 : 1 },
-      echoCancellation: !studio,
-      autoGainControl: !studio,
-      noiseSuppression: !studio,
-      ...device(this.prefs.mic),
-    };
+    // Studio stays unprocessed stereo. Clear voice uses the local noise
+    // removal and calibration from the microphone lab when they are on, and
+    // otherwise the browser's own processing as before.
+    const audio = plan(this.prefs).constraints;
     const video = {
       width: { ideal: 1920 },
       height: { ideal: 1080 },
@@ -386,9 +383,20 @@ export class MediaSession {
       return;
     }
     try {
+      // The microphone is processed on this PC before it is sent. Stopping
+      // the processed track also stops the microphone itself.
       const track =
-        i === 0 ? stream.getAudioTracks()[0] : stream.getVideoTracks()[0];
-      if (i === 0) track.contentHint = studio ? "music" : "speech";
+        i === 0
+          ? await callTrack(stream, this.prefs, this.warn)
+          : stream.getVideoTracks()[0];
+      if (i === 0) {
+        if (this.version[i] !== v) {
+          track.stop();
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        track.contentHint = studio ? "music" : "speech";
+      }
       if (i === 2) {
         track.contentHint = this.prefs.priority;
         // Snapshot the native bound BEFORE changing constraints. Some browsers

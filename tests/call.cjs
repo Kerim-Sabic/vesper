@@ -202,7 +202,7 @@ async function main() {
   await a.click("#settings");
   await a.fill("#name", "Alex");
   await a.selectOption("#voice-mode", "studio");
-  await a.click("#settings-pane button");
+  await a.click("#settings-pane button[type=submit]");
   await a.click("#invite");
   await a.waitForFunction(
     () => document.querySelector("#code").value.startsWith("V1-"),

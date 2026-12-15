@@ -1,0 +1,150 @@
+#history-list {
+  height: clamp(125px, 41dvh, 440px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px 4px 8px 0;
+  margin: 8px 0;
+  scrollbar-width: thin;
+}
+#history-list .history-empty {
+  padding: 28px 16px;
+  text-align: center;
+}
+#history-form,
+.history-actions,
+.reactions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#history-draft {
+  font: inherit;
+  margin: 0;
+  min-height: 44px;
+  max-height: 100px;
+}
+.history-actions {
+  justify-content: space-between;
+  margin-top: 8px;
+}
+.history-actions button {
+  color: var(--dim);
+  padding: 0 4px;
+  font-size: 13px;
+}
+.letter {
+  padding: 11px 14px;
+  background: var(--lift);
+  border-radius: 16px 16px 16px 4px;
+  margin: 7px 10% 7px 0;
+  overflow-wrap: anywhere;
+}
+.letter.mine {
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  border-radius: 16px 16px 4px 16px;
+  margin: 7px 0 7px 10%;
+}
+.letter p {
+  white-space: pre-wrap;
+  margin: 4px 0 6px;
+  line-height: 1.4;
+  color: var(--ink);
+  font-size: 15px;
+}
+.letter code {
+  font-size: 11px;
+  color: var(--dim);
+}
+.reactions {
+  gap: 5px;
+}
+.reactions button {
+  font-size: 13px;
+  background: transparent;
+  opacity: 0.66;
+  min-height: 29px;
+  padding: 2px 7px;
+  border: 1px solid transparent;
+}
+.reactions
+  button:is(:hover, :focus-visible, [aria-pressed="true"], .their-reaction) {
+  opacity: 1;
+  background: var(--surface);
+}
+.reactions button[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+.reactions button.their-reaction {
+  box-shadow: inset 0 -2px var(--green);
+}
+.contact .message-friend {
+  padding: 0;
+  width: 40px;
+  flex: none;
+}
+.message-friend.new-mail,
+#friends.new-mail {
+  position: relative;
+}
+.new-mail:after {
+  position: absolute;
+  right: 2px;
+  top: 2px;
+  content: "";
+  background: var(--green);
+  height: 9px;
+  width: 9px;
+  border-radius: 9px;
+}
+#desktop-options {
+  margin-top: 16px;
+}
+#desktop-options button {
+  margin-top: 8px;
+}
+@media (max-width: 440px) {
+  #contact-list .contact {
+    gap: 6px;
+  }
+  .contact .avatar {
+    display: none;
+  }
+  .contact .call-friend {
+    padding-inline: 10px;
+  }
+  .contact .icon {
+    width: 30px;
+    min-width: 30px;
+  }
+  .contact small {
+    font-size: 11px;
+  }
+}
+#native-live {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 12px;
+  color: #f6f5fc;
+  background: radial-gradient(ellipse at 50% 90%, #2b224b, #101016 72%);
+}
+#native-live svg {
+  width: 40px;
+  height: 40px;
+  color: #c4b5ff;
+}
+#native-live strong {
+  font-size: clamp(18px, 3vw, 30px);
+}
+#native-live span {
+  font-size: 14px;
+  color: #cdc7df;
+  text-align: center;
+}
+#native-stop {
+  margin-top: 8px;
+  color: #fff;
+  background: #a42b47;
+}

@@ -15,6 +15,19 @@ const fs = require("node:fs");
         fs.readFileSync("web/mark.svg", "utf8") +
         "</div>",
     );
+    if (process.argv[2]) {
+      for (const n of [44, 50, 150]) {
+        await page.locator("div").evaluate((el, n) => {
+          el.style.width = el.style.height = n + "px";
+        }, n);
+        await page.screenshot({
+          path: require("node:path").join(process.argv[2], "Logo" + n + ".png"),
+          omitBackground: true,
+          clip: { x: 0, y: 0, width: n, height: n },
+        });
+      }
+      return;
+    }
     const sizes = [16, 24, 32, 48, 64, 128, 256],
       parts = [];
     const head = Buffer.alloc(6 + 16 * sizes.length);

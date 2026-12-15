@@ -17,7 +17,7 @@ dist=ROOT/'dist'
 dist.mkdir(exist_ok=True)
 exe=dist/'Vesper.exe'
 shutil.copyfile(binary,exe)
-notes=['Vesper 0.2.2 | Third-party Rust packages and source notices',
+notes=['Vesper 0.3.0 | Third-party Rust packages and source notices',
     'Generated from the locked Cargo dependency graph. Build tools may also be listed.']
 packages=sorted(metadata['packages'],key=lambda item:(item['name'],item['version']))
 apache=next(Path(p['manifest_path']).parent/'LICENSE-APACHE' for p in packages if
@@ -37,6 +37,10 @@ for package in packages:
         files=[apache]
     for p in sorted(files):
         notes.append(p.name+'\n'+p.read_text('utf-8',errors='replace'))
+rnnoise=ROOT/'third_party'/'rnnoise'
+assert hashlib.sha256((ROOT/'web'/'rnnoise.wasm').read_bytes()).hexdigest()=='677147b9248aedc0a00de79dc090d1ecead37c08c8bb773a790da16109d2c487'
+for notice in ('README.md','LICENSE-jitsi-rnnoise-wasm.txt','LICENSE-rnnoise.txt'):
+    notes.append('RNNoise / '+notice+'\n'+(rnnoise/notice).read_text(encoding='utf-8'))
 licenses=dist/'Third party notices.txt'
 licenses.write_text('\n'.join(notes),encoding='utf-8')
 readme=dist/'Start here.txt'
@@ -49,7 +53,7 @@ with zipfile.ZipFile(zip_path,'w',compression=zipfile.ZIP_DEFLATED,compresslevel
 with zipfile.ZipFile(zip_path) as zf:
     assert zf.testzip() is None
     assert sha(zf.read(exe.name))==sha(binary.read_bytes())
-alias=dist/'Vesper-0.2.2-Windows-x64.zip'
+alias=dist/'Vesper-0.3.0-Windows-x64.zip'
 shutil.copyfile(zip_path,alias)
 lines=[]
 for p in [exe,zip_path,alias]:

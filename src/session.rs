@@ -329,16 +329,27 @@ enum Local {
     Pace { level: u8 },
 }
 
+struct Channels {
+    crops: mpsc::Sender<Bytes>,
+    files: mpsc::Sender<Bytes>,
+    chunks: mpsc::Sender<Bytes>,
+    gpu: mpsc::Sender<serde_json::Value>,
+}
 async fn write_events(
     mut tx: SendStream,
     c: &Connection,
     input: &mut mpsc::Receiver<Message>,
     pace: &AtomicU8,
-    transfers: (mpsc::Sender<Bytes>, mpsc::Sender<Bytes>),
+    transfers: Channels,
     parties: Parties,
     out: &Output,
 ) -> Result<()> {
-    let (crops, file_tx) = transfers;
+    let Channels {
+        crops,
+        files: file_tx,
+        chunks,
+        gpu,
+    } = transfers;
     let mut tick = interval(Duration::from_secs(4));
     loop {
         let input = tokio::select! {
@@ -355,6 +366,17 @@ async fn write_events(
         };
         match input {
             Message::Text(text) => {
+                if text.len() > MAX_CONTROL {
+                    continue;
+                }
+                if let Ok(cmd) = serde_json::from_str::<serde_json::Value>(&text)
+                    && cmd.get("type").and_then(|v| v.as_str()) == Some("gpu")
+                {
+                    // This capability is local. Peer JSON goes through Event, which
+                    // deliberately has no variant for starting native capture.
+                    gpu.send(cmd).await?;
+                    continue;
+                }
                 // Only the local window can supply a sealed key. Never forward
                 // a local command, even when its fields are malformed.
                 let text = match serde_json::from_str::<Local>(&text) {
@@ -383,7 +405,11 @@ async fn write_events(
                 tx.write_all(text.as_bytes()).await?;
             }
             Message::Binary(bytes) => {
-                if bytes.starts_with(&[255, 255]) {
+                if bytes.starts_with(&CHUNK) {
+                    if bytes.len() <= CHUNK_LIMIT {
+                        chunks.send(bytes).await?;
+                    }
+                } else if bytes.starts_with(&[255, 255]) {
                     if valid_crop(&bytes) {
                         let _ = crops.try_send(bytes);
                     }
@@ -403,15 +429,118 @@ fn valid_crop(b: &[u8]) -> bool {
         && b[2..34].iter().all(u8::is_ascii_hexdigit)
         && b[34..].starts_with(b"\x89PNG\r\n\x1a\n")
 }
-// Lens replies use their own bidirectional streams to bypass queued attachments.
-async fn read_crops(c: &Connection, out: &Output) -> Result<()> {
+// One ordered low-priority stream per direction for all disk transfers.
+// Snapshots and native video use separate bounded streams to avoid blocking calls.
+const CHUNK: [u8; 2] = [255, 253];
+const CHUNK_LIMIT: usize = 512 * 1024;
+// A paused transfer can remain idle for hours. Reserve zero as a heartbeat
+// on an already-open transfer stream, with three missed beats of slack.
+const CHUNK_HEARTBEAT: Duration = Duration::from_secs(20);
+const CHUNK_DEADLINE: Duration = Duration::from_secs(80);
+const FRAME_LIMIT: usize = crate::gpu::MAX_FRAME;
+async fn write_chunks(
+    c: &Connection,
+    mut input: mpsc::Receiver<Bytes>,
+    pace: &AtomicU8,
+) -> Result<()> {
+    let mut stream: Option<SendStream> = None;
     loop {
-        let (tx, mut rx) = c.accept_bi().await?;
-        drop(tx);
-        if let Ok(Ok(b)) = timeout(Duration::from_secs(10), rx.read_to_end(CROP_LIMIT)).await
-            && valid_crop(&b)
-        {
-            out.send(Message::Binary(b.into())).await?;
+        let next = if let Some(tx) = stream.as_mut() {
+            match timeout(CHUNK_HEARTBEAT, input.recv()).await {
+                Ok(next) => next,
+                Err(_) => {
+                    timeout(CHUNK_DEADLINE, tx.write_u32(0)).await??;
+                    continue;
+                }
+            }
+        } else {
+            input.recv().await
+        };
+        let Some(bytes) = next else { break };
+        if stream.is_none() {
+            let (mut tx, rx) = c.open_bi().await?;
+            drop(rx);
+            tx.set_priority(-10)?;
+            tx.write_all(&CHUNK).await?;
+            stream = Some(tx);
+        }
+        let tx = stream.as_mut().context("No transfer stream")?;
+        tx.write_u32(bytes.len() as u32).await?;
+        for chunk in bytes.chunks(16384) {
+            tx.write_all(chunk).await?;
+            if chunk.len() == 16384 {
+                let ms = match pace.load(Ordering::Relaxed) {
+                    0 => continue,
+                    1 => 12,
+                    2 => 48,
+                    _ => 150,
+                };
+                tokio::time::sleep(Duration::from_millis(ms)).await;
+            }
+        }
+    }
+    bail!("Transfer closed")
+}
+
+async fn read_chunks(
+    rx: &mut (impl tokio::io::AsyncRead + Unpin),
+    out: Output,
+    active: std::sync::Arc<tokio::sync::Semaphore>,
+    idle: Duration,
+) -> Result<()> {
+    let _guard = active.try_acquire()?;
+    loop {
+        let n = timeout(idle, rx.read_u32()).await?? as usize;
+        if n == 0 {
+            continue;
+        }
+        ensure!((3..=CHUNK_LIMIT).contains(&n));
+        let mut bytes = vec![0; n];
+        timeout(Duration::from_secs(90), rx.read_exact(&mut bytes)).await??;
+        ensure!(bytes.starts_with(&CHUNK));
+        out.send(Message::Binary(bytes.into())).await?;
+    }
+}
+
+async fn incoming_stream(
+    mut rx: RecvStream,
+    out: Output,
+    active: std::sync::Arc<tokio::sync::Semaphore>,
+) -> Result<()> {
+    let prefix = timeout(Duration::from_secs(6), rx.read_u16())
+        .await??
+        .to_be_bytes();
+    if prefix == CHUNK {
+        return read_chunks(&mut rx, out, active, CHUNK_DEADLINE).await;
+    }
+    let limit = match prefix {
+        [255, 255] => CROP_LIMIT,
+        [255, 254] => FRAME_LIMIT,
+        _ => bail!("Unknown stream"),
+    };
+    let data = timeout(Duration::from_secs(10), rx.read_to_end(limit - 2)).await??;
+    let mut b = Vec::with_capacity(2 + data.len());
+    b.extend(prefix);
+    b.extend(data);
+    // The preview bit is for locally generated video only.
+    if (prefix == crate::gpu::MAGIC && b.len() >= crate::gpu::HEADER && b[3] & 4 == 0)
+        || valid_crop(&b)
+    {
+        out.send(Message::Binary(b.into())).await?;
+    }
+    Ok(())
+}
+async fn read_extras(c: &Connection, out: &Output) -> Result<()> {
+    let active = std::sync::Arc::new(tokio::sync::Semaphore::new(1));
+    let mut tasks = tokio::task::JoinSet::new();
+    loop {
+        tokio::select! {
+            pair=c.accept_bi(),if tasks.len()<10=>{
+                let (tx,rx)=pair?;
+                drop(tx);
+                tasks.spawn(incoming_stream(rx,out.clone(),active.clone()));
+            }
+            Some(_)=tasks.join_next(),if !tasks.is_empty()=>{}
         }
     }
 }
@@ -585,6 +714,14 @@ async fn live_call(
         .map(|addr| json!({"ip":addr.ip().to_string(),"port":addr.port()}));
     let (file_tx, file_rx) = mpsc::channel(1);
     let (crop_tx, crop_rx) = mpsc::channel(1);
+    let (chunks, chunk_rx) = mpsc::channel(8);
+    let (gpu, gpu_rx) = mpsc::channel(4);
+    let transfers = Channels {
+        files: file_tx,
+        crops: crop_tx,
+        chunks,
+        gpu,
+    };
     let pace = AtomicU8::new(0);
     out.send(msg(
         json!({"type":"paired","resumed":resumed,"initiator":initiator,"port":port,"alternate":alternate}),
@@ -598,8 +735,10 @@ async fn live_call(
     let result = tokio::select! {
         res=live.join_next()=>res.context("Media task ended")??,
         res=read_events(rx,out,parties)=>res,
-        res=write_events(tx,c,input,&pace,(crop_tx,file_tx),parties,out)=>res,
-        res=read_crops(c,out)=>res,
+        res=write_events(tx,c,input,&pace,transfers,parties,out)=>res,
+        res=read_extras(c,out)=>res,
+        res=write_chunks(c,chunk_rx,&pace)=>res,
+        res=crate::gpu::run(c,gpu_rx,out,&pace)=>res,
         res=write_crops(c,crop_rx)=>res,
         res=read_files(c,out)=>res,
         res=write_files(c,&pace,file_rx,out)=>res,
@@ -639,7 +778,12 @@ pub async fn serve(mut socket: WebSocket, mode: Mode) {
                 let _=socket.send(msg(json!({"type":"ended","reason":text}))).await;
                 return;
             }
-            item=socket.recv()=>match item {
+            // Reserve space before reading. A burst of transfer ACKs must
+            // apply backpressure without hanging up an otherwise healthy call.
+            item=async {
+                let _slot=input.reserve().await.ok()?;
+                socket.recv().await
+            }=>match item {
                 Some(Ok(m @ (Message::Text(_)|Message::Binary(_))))=>{
                     if input.try_send(m).is_err(){break;}
                 }
@@ -658,6 +802,44 @@ pub async fn serve(mut socket: WebSocket, mode: Mode) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn idle_transfer_expires_and_heartbeat_allows_paused_resume() {
+        let active = std::sync::Arc::new(tokio::sync::Semaphore::new(1));
+        let (out, mut got) = mpsc::channel(1);
+        let (mut stalled, mut rx) = tokio::io::duplex(16);
+        stalled.write_all(&[0, 0]).await.unwrap(); // incomplete header
+        let err = timeout(
+            Duration::from_secs(2),
+            read_chunks(
+                &mut rx,
+                out.clone(),
+                active.clone(),
+                Duration::from_millis(50),
+            ),
+        )
+        .await
+        .unwrap()
+        .unwrap_err();
+        assert!(err.is::<tokio::time::error::Elapsed>());
+        assert_eq!(active.available_permits(), 1);
+        let (mut tx, mut rx) = tokio::io::duplex(16);
+        let source = async {
+            for _ in 0..5 {
+                tx.write_u32(0).await.unwrap();
+                tokio::time::sleep(Duration::from_millis(30)).await;
+            }
+            tx.write_all(&[0, 0, 0, 3, 255, 253, 1]).await.unwrap();
+            tx.shutdown().await.unwrap();
+        };
+        let (_, result) = tokio::join!(
+            source,
+            read_chunks(&mut rx, out, active.clone(), Duration::from_millis(125))
+        );
+        assert!(result.unwrap_err().is::<std::io::Error>());
+        assert_eq!(active.available_permits(), 1);
+        assert!(matches!(got.recv().await, Some(Message::Binary(b)) if b.as_ref()==[255,253,1]));
+        assert!(got.try_recv().is_err());
+    }
     #[tokio::test]
     async fn code_scopes_the_target_to_the_test_mode() {
         let ep = endpoint(Mode::LocalTest, true).await.unwrap();

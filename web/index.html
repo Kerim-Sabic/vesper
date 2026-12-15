@@ -7,6 +7,10 @@
     <link rel="icon" href="/mark.svg" />
     <link rel="stylesheet" href="/app.css" />
     <link rel="stylesheet" href="/lens.css" />
+    <link rel="stylesheet" href="/history.css" />
+    <link rel="stylesheet" href="/transfer.css" />
+    <link rel="stylesheet" href="/gpu.css" />
+    <link rel="stylesheet" href="/mic.css" />
     <script type="module" src="/app.js"></script>
   </head>
   <body>
@@ -112,6 +116,12 @@
             <div id="viewer" hidden>
               <div id="viewport">
                 <video id="screen-video" autoplay muted playsinline></video>
+              </div>
+              <div id="native-live" hidden>
+                <div data-i="screen"></div>
+                <strong>Sharing your display</strong>
+                <span id="native-sent"></span>
+                <button id="native-stop">Stop sharing</button>
               </div>
               <div id="screen-info">
                 <span id="screen-label"></span
@@ -268,7 +278,7 @@
               class="icon"
               data-i="clip"
               aria-label="Share a file"
-              title="Share a file up to 64 MiB"
+              title="Share a file"
             ></button>
             <textarea
               id="draft"
@@ -304,8 +314,9 @@
           <p id="friend-prompt"></p>
           <small id="friend-key"></small>
           <small
-            >Exchange calling addresses on this PC. Your friend can ring you
-            while Vesper is open. You choose whether to answer.</small
+            >Saving a friend keeps encrypted messages on this PC. They can send
+            messages and call while Vesper is open. You choose whether to
+            answer.</small
           >
           <button id="offer" class="primary wide" data-i="invite">
             Send friend request
@@ -317,6 +328,38 @@
           Reset calling identity
         </button>
         <div id="contact-list"></div>
+      </section>
+      <section id="history-pane" hidden>
+        <small id="history-hint"
+          >Encrypted on this PC. Queued messages are delivered when both apps
+          are open.</small
+        >
+        <input
+          type="search"
+          id="history-search"
+          placeholder="Search messages and file names"
+          aria-label="Search messages and file names"
+        />
+        <div id="history-list" role="log" aria-live="polite"></div>
+        <form id="history-form">
+          <textarea
+            rows="1"
+            id="history-draft"
+            maxlength="4000"
+            placeholder="Write a message…"
+            aria-label="Write a message"
+          ></textarea>
+          <button
+            class="primary"
+            data-i="send"
+            type="submit"
+            aria-label="Send"
+          ></button>
+        </form>
+        <div class="history-actions">
+          <button id="history-back" class="plain">Friends</button
+          ><button id="history-clear" class="plain">Clear on this PC</button>
+        </div>
       </section>
       <section id="ring-pane" hidden>
         <p id="ring-name"></p>
@@ -394,6 +437,7 @@
           48 kHz.</small
         >
         <label>Microphone<select id="mic-device"></select></label>
+        <div id="mic-lab"></div>
         <label>Camera<select id="cam-device"></select></label>
         <label id="speaker-row"
           >Speakers<select id="speaker-device"></select
@@ -408,9 +452,27 @@
             ><input id="sound-volume" type="range" min="0" max="100"
           /></label>
         </div>
+        <div id="desktop-options" hidden>
+          <small id="shortcut-info"></small>
+          <button class="wide" type="button" id="to-tray">
+            Minimize to tray
+          </button>
+        </div>
         <button class="primary wide" type="submit">Save settings</button>
       </form>
       <form id="quality-pane">
+        <label
+          >Capture engine<select id="engine">
+            <option value="browser">Browser · window, tab or display</option>
+            <option value="nvidia">NVIDIA NVENC · display</option>
+            <option value="amd">AMD AMF · display</option>
+            <option value="intel">Intel Quick Sync · display</option>
+          </select></label
+        >
+        <small id="engine-info" hidden
+          >Experimental Windows display capture requires a compatible GPU and
+          FFmpeg. Use browser sharing for tab sound and Detail.</small
+        >
         <label
           >Screen resolution<select id="resolution">
             <option value="source">Source · original screen size</option>

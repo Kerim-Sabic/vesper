@@ -2,6 +2,7 @@
 import asyncio
 import json
 import sys
+import uuid
 from pathlib import Path
 import websockets
 from routing import client, expect
@@ -28,6 +29,19 @@ async def check(exe):
             lid, rid = [x["address"].split("@")[0] for x in (left,right)]
             await send(a, "allow", ids=[rid])
             await send(b, "allow", ids=[lid])
+            letter = dict(id=str(uuid.uuid4()),text="receipt check")
+            await send(a,"post",address=right["address"],letter=letter)
+            item = await expect(b,"mail")
+            assert item["peer"] == lid and item["letter"] == letter
+            await send(b,"stored",token=str(uuid.uuid4()))
+            try:
+                await asyncio.wait_for(a.recv(),0.15)
+                raise AssertionError("False receipt")
+            except asyncio.TimeoutError:
+                pass
+            await send(b,"stored",token=item["token"])
+            ack=await expect(a,"receipt")
+            assert ack["ok"] and ack["id"] == letter["id"] and ack["peer"] == rid
             await send(host, "host", saved=dict(peer=rid, key=left["key"]))
             ticket = await expect(host, "invite")
             request = dict(token="trial", code=ticket["code"], proof=ticket["proof"], address=right["address"])
@@ -45,6 +59,9 @@ async def check(exe):
             await send(b, "answer", token=incoming["token"], accept=True)
             assert (await expect(b, "cancelled"))["token"] == incoming["token"]
             assert (await expect(a, "reply"))["status"] == "declined"
+            await send(a,"post",address=right["address"],letter=dict(id=str(uuid.uuid4()),text="after removal"))
+            assert not (await expect(a,"receipt"))["ok"]
+            print("PASS mail identity, receipt token, removed contact cannot deliver")
             print("PASS bad local key, invalid address, wrong signature, no invitation before acceptance, stale answer and removed contact")
 
 

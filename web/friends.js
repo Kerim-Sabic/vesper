@@ -1,3 +1,4 @@
+import { createHistory } from "./history.js";
 import { icon } from "./icons.js";
 const $ = (id) => document.getElementById(id);
 const storage = "vesper.contacts.2";
@@ -11,6 +12,8 @@ export function createFriends({
   connect,
   disconnect,
   peerName,
+  room,
+  onRing,
 }) {
   let directory = { key: "", contacts: [] };
   let phone,
@@ -38,6 +41,17 @@ export function createFriends({
     phone.send(JSON.stringify(obj));
     return true;
   }
+  const activePeer = () => (paired() && peer && find(peer) ? peer : null);
+  const history = createHistory({
+    directory: () => directory,
+    tell,
+    ready: () => !!address,
+    active: activePeer,
+    show,
+    notify,
+    room,
+    refresh: render,
+  });
   function save(next) {
     try {
       localStorage.setItem(storage, JSON.stringify(next));
@@ -101,6 +115,7 @@ export function createFriends({
     if (locked)
       $("directory-info").textContent =
         "Windows couldn’t open this calling identity. You can still use one-time invites.";
+    $("friends").classList.toggle("new-mail", history.unread.size > 0);
     $("contact-list").replaceChildren();
     for (const contact of directory.contacts) {
       const row = document.createElement("div"),
@@ -135,6 +150,16 @@ export function createFriends({
           55000,
         );
       };
+      const message = document.createElement("button");
+      message.className = "message-friend";
+      message.classList.toggle(
+        "new-mail",
+        history.unread.has(keyOf(contact.address)),
+      );
+      message.title = "Messages with " + contact.name;
+      message.setAttribute("aria-label", message.title);
+      message.append(icon("chat"));
+      message.onclick = () => history.open(contact);
       forget.className = "icon";
       forget.append(icon("close"));
       forget.title = "Forget " + contact.name;
@@ -144,7 +169,7 @@ export function createFriends({
           !confirm(
             "Forget " +
               contact.name +
-              "? You’ll need another invite to reconnect.",
+              " and clear local messages? You’ll need another invite to reconnect.",
           )
         )
           return;
@@ -154,13 +179,16 @@ export function createFriends({
             contacts: directory.contacts.filter((x) => x !== contact),
           })
         ) {
+          history
+            .forget(keyOf(contact.address))
+            .catch(() => notify("Couldn’t clear local history."));
           if (peer === keyOf(contact.address)) {
             peer = pending = offered = null;
           }
           render();
         }
       };
-      row.append(av, text, call, forget);
+      row.append(av, text, message, call, forget);
       $("contact-list").append(row);
     }
   }
@@ -173,6 +201,9 @@ export function createFriends({
       if (ws !== phone) return;
       const m = JSON.parse(data);
       switch (m.type) {
+        case "receipt":
+        case "mail":
+          return history.handle(m);
         case "locked":
           locked = true;
           break;
@@ -197,11 +228,17 @@ export function createFriends({
           }
           failures = 0;
           address = m.address;
+          history.start();
           if (offered === true && paired()) offer();
           break;
         case "ring": {
           const c = find(m.id);
-          if (!c || busy() || ring || (modal.open && !open("friends"))) {
+          if (
+            !c ||
+            busy() ||
+            ring ||
+            (modal.open && !open("friends") && !open("history"))
+          ) {
             tell({ type: "answer", token: m.token, accept: false });
             return;
           }
@@ -212,6 +249,7 @@ export function createFriends({
           $("reject").textContent = "Decline";
           show("ring", "Incoming call");
           document.title = c.name + " is calling · Vesper";
+          onRing(c.name);
           signal();
           break;
         }
@@ -315,7 +353,7 @@ export function createFriends({
     if (
       !locked ||
       !confirm(
-        "Reset this calling identity? Your saved contacts will be cleared on this PC. Exchange new invites to add them again.",
+        "Reset this calling identity? Contacts will be cleared and encrypted history will become inaccessible. Exchange new invites to add them again.",
       )
     )
       return;
@@ -346,6 +384,7 @@ export function createFriends({
     )
       return;
     peer = id;
+    history.start();
     pending = offered = null;
     render();
     if (open("friends")) modal.close();
@@ -440,6 +479,8 @@ export function createFriends({
       if (open("ring") || open("friends")) modal.close();
       render();
     },
+    activePeer,
+    history,
     savedName: () => (peer ? find(peer)?.name : null),
     refresh: render,
   };

@@ -140,7 +140,7 @@ async function main() {
     await a.evaluate(() => document.querySelector("#voice").volume),
     1,
   );
-  await a.click("#settings-pane button");
+  await a.click("#settings-pane button[type=submit]");
   results.independentVolume = true;
   await a.click("#friends");
   await a.click("#offer");
@@ -158,6 +158,18 @@ async function main() {
   results.mutualSave = true;
   console.log("Mutual save passed");
   await both((p) => p.click("#mic"));
+  if (process.argv.includes("--upgrade")) {
+    await both((p) =>
+      p.waitForFunction(
+        () => pc.getSenders().some((s) => s.track?.micChain?.ai === true),
+        null,
+        { timeout: 9000 },
+      ),
+    );
+    console.log(
+      "PASS both packaged microphones are sending the RNNoise worklet track",
+    );
+  }
   await a.click("#cam");
   await a.click("#share");
   await b.waitForFunction(
@@ -257,6 +269,8 @@ async function main() {
     await to.waitForSelector("#answer");
     assert.equal(await to.evaluate(() => window.devices.length), 0);
   }
+  if (process.argv.includes("--upgrade"))
+    await require("./upgrade.cjs").offline(a, b);
   await dial(a, b);
   await b.screenshot({ path: "checks/incoming-small.png" });
   await b.click("#reject");
@@ -270,9 +284,11 @@ async function main() {
   await a.click("#answer");
   await connected(1);
   assert.equal(await a.locator("#messages .entry").count(), 0);
+  if (process.argv.includes("--upgrade"))
+    await require("./upgrade.cjs").transfer(a, b);
   results.repeatWithoutInvite = true;
   await b.evaluate(() => window.call.send(JSON.stringify({ type: "recover" })));
-  await connected(2);
+  await connected(process.argv.includes("--upgrade") ? 3 : 2);
   results.savedReconnected = true;
   console.log(
     "Repeat call and decline passed after stopping and restarting both apps",

@@ -1,11 +1,6 @@
 import { icon } from "./icons.js";
+import { createTransfer, isTransfer, size } from "./transfer.js";
 const $ = (id) => document.getElementById(id);
-const size = (n) =>
-  n < 1024
-    ? n + " B"
-    : n < 1048576
-      ? (n / 1024).toFixed(1) + " KiB"
-      : (n / 1048576).toFixed(1) + " MiB";
 const limit = 64 * 1024 * 1024;
 function tag(type, text, cls) {
   const el = document.createElement(type);
@@ -18,12 +13,51 @@ const timestamp = () =>
     hour: "2-digit",
     minute: "2-digit",
   });
-export function createChat({ send, notify, paired, who, panel }) {
+/**
+ * Optional: onMessage(text) replaces send + local display for the composer
+ * (return false, or a promise of false, to keep the draft); onFile(meta, mine)
+ * is called once per verified attachment; pace() -> 0..3 slows large files.
+ */
+export function createChat({
+  send,
+  notify,
+  paired,
+  who,
+  panel,
+  onMessage,
+  contact,
+  onFile,
+  pace,
+}) {
   let fileTab = false,
     pending = null,
     bytes = 0;
   const transfers = [],
-    seen = new Set();
+    seen = new Set(),
+    reported = new Set();
+  const report = (meta, mine) => {
+    if (!onFile || reported.has(meta.id)) return;
+    if (reported.size > 5000) reported.clear();
+    reported.add(meta.id);
+    try {
+      onFile(meta, mine);
+    } catch (e) {
+      console.error(e);
+    }
+  };
+  const stream = createTransfer({
+    send,
+    notify,
+    paired,
+    who,
+    pace,
+    onFile: report,
+    contact,
+    show(message, file, mine) {
+      $("files").prepend(file);
+      attach(message, mine);
+    },
+  });
   function display() {
     $("chat-tab").setAttribute("aria-pressed", String(!fileTab));
     $("files-tab").setAttribute("aria-pressed", String(fileTab));
@@ -32,9 +66,9 @@ export function createChat({ send, notify, paired, who, panel }) {
     $("empty").hidden = $(fileTab ? "files" : "messages").childElementCount > 0;
     $("empty-title").textContent = fileTab ? "Shared files" : "Room chat";
     $("empty-copy").textContent = fileTab
-      ? "Drop a file here or use the paperclip. Up to 64 MiB per file."
+      ? "Drop a file here or use the paperclip. Files up to 64 MiB arrive at once; larger files stream straight to a place your friend chooses."
       : paired()
-        ? "Say hello. Messages stay in this window until you close it or start a new session."
+        ? "Messages with saved friends are kept in Friends. Other chats last for this session."
         : "Messages and files shared during your call will appear here.";
     $("send").disabled = !$("draft").value.trim();
   }
@@ -65,9 +99,10 @@ export function createChat({ send, notify, paired, who, panel }) {
     if (!mine && document.body.classList.contains("no-panel"))
       $("chat-toggle").classList.add("unread");
     $("timeline").scrollTop = $("timeline").scrollHeight;
+    return row;
   }
   function message(text, mine = false) {
-    attach(tag("p", text), mine);
+    return attach(tag("p", text), mine);
   }
   function record(file, blob, mine) {
     const url = URL.createObjectURL(blob);
@@ -94,6 +129,18 @@ export function createChat({ send, notify, paired, who, panel }) {
       old.link.replaceWith(tag("small", "File expired"));
     }
     attach(link, mine);
+    report(
+      {
+        id: file.id,
+        name: file.name,
+        size: file.size,
+        digest: file.digest,
+        type: blob.type || "",
+        time: Date.now(),
+        large: false,
+      },
+      mine,
+    );
     if (seen.has(file.id)) verified(file.id);
   }
   function verified(id) {
@@ -107,8 +154,11 @@ export function createChat({ send, notify, paired, who, panel }) {
   }
   async function upload(file) {
     if (!paired()) return notify("Connect with a friend to send files.");
+    if (file.size > limit) {
+      if (stream.start(file)) change(false);
+      return;
+    }
     if (pending) return notify("Another file is still sending.");
-    if (file.size > limit) return notify("Choose a file under 64 MiB.");
     const name = new TextEncoder().encode(file.name);
     if (
       name.length > 512 ||
@@ -122,12 +172,14 @@ export function createChat({ send, notify, paired, who, panel }) {
     if (!send(new Blob([head, name, file]))) finish();
   }
   function finish(meta) {
+    if (!paired()) stream.interrupt();
     if (meta && pending) record(meta, pending, true);
     if (!meta && pending) notify("File could not be sent.");
     pending = null;
     $("transfer").hidden = true;
   }
   function receive(buffer) {
+    if (isTransfer(buffer)) return stream.receive(buffer);
     const length = new DataView(buffer).getUint16(0);
     const meta = JSON.parse(
       new TextDecoder().decode(new Uint8Array(buffer, 2, length)),
@@ -143,12 +195,26 @@ export function createChat({ send, notify, paired, who, panel }) {
     e.preventDefault();
     const text = $("draft").value.trim();
     if (!text) return;
+    const done = () => {
+      $("draft").value = "";
+      $("draft").style.height = "";
+      change(false);
+    };
+    if (onMessage) {
+      Promise.resolve()
+        .then(() => onMessage(text))
+        .then(
+          (keep) => {
+            if (keep !== false && $("draft").value.trim() === text) done();
+          },
+          (e) => console.error(e),
+        );
+      return;
+    }
     if (!send({ type: "chat", text }))
       return notify("Connect with a friend to send a message.");
     message(text, true);
-    $("draft").value = "";
-    $("draft").style.height = "";
-    change(false);
+    done();
   };
   $("draft").onkeydown = (e) => {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
@@ -196,8 +262,20 @@ export function createChat({ send, notify, paired, who, panel }) {
     $("files").replaceChildren();
     $("draft").value = "";
     $("transfer").hidden = true;
+    stream.restore();
     change(false);
   }
   display();
-  return { clear, display, receive, message, finish, verified, upload };
+  return {
+    clear,
+    display,
+    receive,
+    message,
+    finish,
+    verified,
+    upload,
+    get transfers() {
+      return stream.transfers;
+    },
+  };
 }

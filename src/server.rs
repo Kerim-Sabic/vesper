@@ -29,7 +29,7 @@ pub fn router(addr: SocketAddr, windows: tokio::sync::watch::Sender<usize>) -> R
         _ => Mode::Online,
     };
     let host = addr.to_string();
-    let policy=HeaderValue::from_str(&format!("default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; img-src 'self' blob:; connect-src 'self' ws://{host}; media-src 'self' blob:; form-action 'none'")).unwrap();
+    let policy=HeaderValue::from_str(&format!("default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; img-src 'self' blob:; connect-src 'self' ws://{host}; media-src 'self' blob:; form-action 'none'")).unwrap();
     Router::new()
         .route(
             "/window",
@@ -37,13 +37,45 @@ pub fn router(addr: SocketAddr, windows: tokio::sync::watch::Sender<usize>) -> R
                 ws.max_message_size(128)
                     .on_upgrade(move |mut socket| async move {
                         windows.send_modify(|n| *n += 1);
-                        while let Some(Ok(message)) = socket.recv().await {
-                            if matches!(message, axum::extract::ws::Message::Close(_)) {
-                                break;
+                        #[cfg(windows)]
+                        if let Some(mut actions)=crate::desktop::subscribe() {
+                            use axum::extract::ws::Message;
+                            let _=socket.send(Message::Text(crate::desktop::status().into())).await;
+                            loop{
+                                tokio::select!{
+                                    action=actions.recv()=>match action{
+                                        Ok(s)=>if socket.send(Message::Text(s.into())).await.is_err(){break;},
+                                        Err(_)=>break,
+                                    },
+                                    incoming=socket.recv()=>match incoming{
+                                        Some(Ok(Message::Text(s)))=>crate::desktop::command(&s),
+                                        Some(Ok(Message::Close(_)))|None|Some(Err(_))=>break,
+                                        _=>(),
+                                    }
+                                }
                             }
-                        }
+                            crate::desktop::command("unload");
+                        } else {while let Some(Ok(_))=socket.recv().await{}}
+                        #[cfg(not(windows))]
+                        while let Some(Ok(_))=socket.recv().await{}
                         windows.send_modify(|n| *n = n.saturating_sub(1));
                     })
+            }),
+        )
+        .route(
+            "/history-key",
+            get(move |ws: WebSocketUpgrade| async move {
+                ws.max_message_size(4096).on_upgrade(move |mut socket| async move {
+                    use axum::extract::ws::Message;
+                    use sha2::{Sha256,Digest};
+                    // The contact secret never leaves Rust. Derive a separate
+                    // storage key locally, even when the relay is unreachable.
+                    if let Ok(Some(Ok(Message::Text(sealed))))=tokio::time::timeout(std::time::Duration::from_secs(5),socket.recv()).await
+                        && let Ok(key)=crate::phone::unseal(&sealed) {
+                        let data=Sha256::new().chain_update(b"vesper/local-history/v1\0").chain_update(key.to_bytes()).finalize();
+                        let _=socket.send(Message::Binary(data.to_vec().into())).await;
+                    }
+                })
             }),
         )
         .route(
@@ -76,7 +108,7 @@ pub fn router(addr: SocketAddr, windows: tokio::sync::watch::Sender<usize>) -> R
             let allow = valid(
                 req.headers(),
                 &host,
-                matches!(req.uri().path(), "/phone" | "/socket" | "/window"),
+                matches!(req.uri().path(), "/phone" | "/socket" | "/window" | "/history-key"),
             );
             let policy = policy.clone();
             async move {

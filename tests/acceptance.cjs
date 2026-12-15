@@ -49,7 +49,11 @@ function run(cmd, args, name) {
     launcher.kill();
   }
   run(process.execPath, ["tests/adaptive.cjs"], "adaptive");
-  run(process.execPath, ["tests/friends.cjs", exe], "friends");
+  run(
+    process.execPath,
+    ["tests/friends.cjs", exe, "loopback", "--upgrade"],
+    "friends",
+  );
   run("python", ["tests/routing.py", exe, "loopback"], "invites");
   run("python", ["tests/recovery.py", exe], "hangup");
   run(process.execPath, ["tests/tab.cjs", exe], "native-tab");

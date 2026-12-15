@@ -47,6 +47,7 @@ fn main() {
             Some("html") => "text/html; charset=utf-8",
             Some("css") => "text/css; charset=utf-8",
             Some("js") => "text/javascript; charset=utf-8",
+            Some("wasm") => "application/wasm",
             Some("png") => "image/png",
             Some("svg") => "image/svg+xml",
             Some("woff2") => "font/woff2",

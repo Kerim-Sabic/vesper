@@ -56,6 +56,14 @@ const assert = require("node:assert/strict");
       await p.click("#hide-panel");
       await p.click("#settings");
       await shot("prefs");
+      await p.locator("#lab-test").scrollIntoViewIfNeeded();
+      await shot("mic-controls");
+      const clipped = await p.evaluate(() =>
+        [...document.querySelectorAll("#mic-lab button")]
+          .filter((e) => e.offsetWidth && e.scrollWidth > e.clientWidth + 1)
+          .map((e) => e.id),
+      );
+      assert.deepEqual(clipped, []);
       await p.click("#close");
       assert.deepEqual(errors, []);
       await p.close();

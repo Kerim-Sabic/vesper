@@ -1,13 +1,13 @@
 //! A contact address can ring a window. Accepting still starts an independent,
-//! one-use call. No media or chat travels over this listener.
+//! one-use call. Mail uses a separate ALPN and a durable receipt.
 use crate::session::{Mode, parse};
 use anyhow::{Context, Result, ensure};
 use axum::extract::ws::{Message, WebSocket};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD as B64};
 use iroh::{Endpoint, EndpointAddr, EndpointId, RelayMode, SecretKey, endpoint::presets};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use tokio::{
     sync::{mpsc, oneshot},
     task::JoinSet,
@@ -15,6 +15,41 @@ use tokio::{
 };
 use uuid::Uuid;
 const RING: &[u8] = b"vesper/ring/2";
+
+const MAIL: &[u8] = b"vesper/mail/1";
+const MAIL_LIMIT: usize = 28 * 1024;
+
+#[derive(Deserialize, Serialize, Debug)]
+#[serde(deny_unknown_fields)]
+struct Letter {
+    id: Uuid,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reply: Option<Uuid>,
+    text: String,
+}
+impl Letter {
+    fn valid(&self) -> bool {
+        if self.reply.is_some() {
+            matches!(self.text.as_str(), "👍" | "❤️" | "😂" | "🎉" | "")
+        } else {
+            !self.text.trim().is_empty() && self.text.len() <= 16000
+        }
+    }
+}
+
+async fn deliver(ep: Endpoint, dest: EndpointAddr, letter: Letter) -> Result<()> {
+    let data = serde_json::to_vec(&letter)?;
+    ensure!(data.len() <= MAIL_LIMIT && letter.valid());
+    let c = ep.connect(dest, MAIL).await?;
+    let (mut tx, mut rx) = c.open_bi().await?;
+    tx.write_all(&data).await?;
+    tx.finish()?;
+    ensure!(
+        rx.read_to_end(16).await? == letter.id.as_bytes(),
+        "No receipt"
+    );
+    Ok(())
+}
 
 #[cfg(windows)]
 fn protect(data: &[u8], seal: bool) -> Result<Vec<u8>> {
@@ -112,6 +147,13 @@ enum Command {
         proof: String,
         token: String,
     },
+    Post {
+        address: String,
+        letter: Letter,
+    },
+    Stored {
+        token: Uuid,
+    },
     Cancel,
     Answer {
         token: String,
@@ -158,6 +200,8 @@ struct Ring {
     answer: oneshot::Sender<bool>,
 }
 enum Notice {
+    Incoming(String, Letter, Uuid, oneshot::Sender<()>),
+    Delivered(String, Uuid, bool),
     Ring(Ring),
     End(String),
     Reply(String, &'static str),
@@ -187,7 +231,7 @@ async fn run(ws: &mut WebSocket, mode: Mode, port: u16) -> Result<()> {
     };
     let builder = Endpoint::builder(presets::Minimal)
         .secret_key(secret)
-        .alpns(vec![RING.to_vec()]);
+        .alpns(vec![RING.to_vec(), MAIL.to_vec()]);
     let builder = match mode {
         Mode::Online => builder.relay_mode(RelayMode::Default),
         Mode::RelayTest => builder.clear_ip_transports().relay_mode(RelayMode::Default),
@@ -216,6 +260,8 @@ async fn run(ws: &mut WebSocket, mode: Mode, port: u16) -> Result<()> {
     let mut tasks = JoinSet::new();
     let mut outgoing: Option<tokio::task::AbortHandle> = None;
     let mut current: Option<Ring> = None;
+    let mut receipts: HashMap<Uuid, oneshot::Sender<()>> = HashMap::new();
+    let mut posting = HashSet::new();
     loop {
         tokio::select! {
             data=ws.recv()=>{
@@ -229,6 +275,21 @@ async fn run(ws: &mut WebSocket, mode: Mode, port: u16) -> Result<()> {
                             ws.send(message(json!({"type":"cancelled","token":r.token}))).await?;
                         }
                     },
+                    Command::Post{address:peer,letter}=>{
+                        let Ok(addr) = address(&peer,mode) else {continue};
+                        let dest=addr.id.to_string();
+                        if !allowed.contains(&dest) || !letter.valid() || posting.len()>=4 || !posting.insert(dest.clone()) {continue}
+                        let sender=post.clone();
+                        let endpoint=ep.clone();
+                        tasks.spawn(async move{
+                            let id=letter.id;
+                            let ok=matches!(timeout(Duration::from_secs(18),deliver(endpoint,addr,letter)).await,Ok(Ok(())));
+                            let _=sender.send(Notice::Delivered(dest,id,ok)).await;
+                        });
+                    }
+                    Command::Stored{token}=>{
+                        if let Some(ack)=receipts.remove(&token){let _=ack.send(());}
+                    }
                     Command::Dial{address:peer,code,proof,token}=>{
                         let addr=address(&peer,mode).and_then(|a|{
                             ensure!(token.len()<=64 && allowed.contains(&a.id.to_string()));
@@ -277,14 +338,27 @@ async fn run(ws: &mut WebSocket, mode: Mode, port: u16) -> Result<()> {
                         let c=incoming.await?;
                         let caller=c.remote_id().to_string();
                         ensure!(allowed.contains(&caller));
-                        let (tx,mut rx)=c.accept_bi().await?;
+                        let (mut tx,mut rx)=c.accept_bi().await?;
+                        if c.alpn()==MAIL {
+                            let letter: Letter=serde_json::from_slice(&rx.read_to_end(MAIL_LIMIT).await?)?;
+                            ensure!(letter.valid());
+                            let id=letter.id;
+                            let (ack,stored)=oneshot::channel();
+                            sender.send(Notice::Incoming(caller,letter,Uuid::new_v4(),ack)).await.map_err(|_|anyhow::anyhow!("closed"))?;
+                            stored.await?;
+                            tx.write_all(id.as_bytes()).await?;
+                            tx.finish()?;
+                            let _=tx.stopped().await;
+                            return Ok(None)
+                        }
+                        ensure!(c.alpn()==RING);
                         let signed=String::from_utf8(rx.read_to_end(640).await?)?;
                         let (proof,invite)=signed.split_once('.').context("Invalid proof")?;
                         verify_ring(mode,c.remote_id(),me,invite,proof)?;
                         let code=invite.to_owned();
-                        Ok::<_,anyhow::Error>((c,caller,code,tx))
+                        Ok::<_,anyhow::Error>(Some((c,caller,code,tx)))
                     };
-                    let Ok(Ok((c,caller,code,mut tx)))=timeout(Duration::from_secs(8),setup).await else{return};
+                    let Ok(Ok(Some((c,caller,code,mut tx))))=timeout(Duration::from_secs(8),setup).await else{return};
                     let (answer,reply)=oneshot::channel();
                     let token=Uuid::new_v4().to_string();
                     if sender.send(Notice::Ring(Ring{token:token.clone(),caller,code,answer})).await.is_err(){return}
@@ -299,6 +373,16 @@ async fn run(ws: &mut WebSocket, mode: Mode, port: u16) -> Result<()> {
                 });
             }
             Some(event)=events.recv()=>match event{
+                Notice::Incoming(peer,letter,token,ack)=>{
+                    receipts.retain(|_,a| !a.is_closed());
+                    if !allowed.contains(&peer) || ack.is_closed() {continue;}
+                    receipts.insert(token,ack);
+                    ws.send(message(json!({"type":"mail","peer":peer,"letter":letter,"token":token}))).await?;
+                }
+                Notice::Delivered(peer,id,ok)=>{
+                    posting.remove(&peer);
+                    ws.send(message(json!({"type":"receipt","peer":peer,"id":id,"ok":ok}))).await?;
+                }
                 Notice::Ring(r)=>{
                     if current.is_some()||!allowed.contains(&r.caller){let _=r.answer.send(false);continue;}
                     ws.send(message(json!({"type":"ring","id":r.caller,"token":r.token}))).await?;
@@ -326,6 +410,25 @@ pub async fn serve(mut ws: WebSocket, mode: Mode, port: u16) {
 #[cfg(all(test, windows))]
 mod tests {
     use super::*;
+    #[test]
+    fn validate_letters() {
+        let mut letter = Letter {
+            id: Uuid::new_v4(),
+            text: "hello".into(),
+            reply: None,
+        };
+        assert!(letter.valid());
+        letter.text = " ".into();
+        assert!(!letter.valid());
+        letter.text = "x".repeat(16001);
+        assert!(!letter.valid());
+        letter.reply = Some(Uuid::new_v4());
+        assert!(!letter.valid());
+        letter.text = "👍".into();
+        assert!(letter.valid());
+        letter.text.clear();
+        assert!(letter.valid());
+    }
     #[test]
     fn saved_ring_requires_correct_room_caller_and_recipient() {
         let host = SecretKey::generate();

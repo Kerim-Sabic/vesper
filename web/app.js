@@ -1,3 +1,5 @@
+import { createGPU } from "./gpu.js";
+import { setupMic } from "./mic.js";
 import { createLens } from "./lens.js";
 import { createFriends } from "./friends.js";
 import { mark, icon } from "./icons.js";
@@ -10,6 +12,45 @@ const body = document.body,
 // The native process follows the lifetime of its app windows, including reloads.
 const windowLink = new WebSocket("ws://" + location.host + "/window");
 window.addEventListener("pagehide", () => windowLink.close());
+let trayTitle = "",
+  trayWait;
+windowLink.onmessage = ({ data }) => {
+  if (data.startsWith("{")) {
+    const { keys, title } = JSON.parse(data);
+    trayTitle = title;
+    $("desktop-options").hidden = false;
+    const bindings = ["M to mute", "H to leave", "V to restore"].filter(
+      (_, i) => keys & (1 << i),
+    );
+    $("shortcut-info").textContent = bindings.length
+      ? "Global shortcuts · Ctrl + Alt + Shift with " +
+        bindings.join(", ") +
+        "."
+      : "Global shortcuts unavailable.";
+    return;
+  }
+  if (data === "mute" && media.state.mic)
+    media.stop(0).catch(() => notify("Check your microphone."));
+  if (data === "hangup" && (paired || recovering))
+    disconnect("You left the call.");
+  if (data === "restore" || data === "hide-failed" || data === "hidden") {
+    clearTimeout(trayWait);
+    document.title = "Vesper";
+    if (data === "restore") window.focus();
+    if (data === "hide-failed")
+      notify("Keep the Vesper window in front and try again.");
+  }
+};
+$("to-tray").onclick = () => {
+  if (windowLink.readyState !== 1 || !trayTitle) return;
+  modal.close();
+  document.title = trayTitle;
+  clearTimeout(trayWait);
+  trayWait = setTimeout(() => {
+    if (document.title === trayTitle && windowLink.readyState === 1)
+      windowLink.send("hide");
+  }, 350);
+};
 const labels = {
   lookout: "The Lookout",
   orbit: "In Orbit",
@@ -23,6 +64,7 @@ const prefs = {
   cam: "",
   speaker: "",
   resolution: "source",
+  engine: "browser",
   rate: "60",
   priority: "detail",
   theme: matchMedia("(prefers-color-scheme:light)").matches ? "light" : "dark",
@@ -74,6 +116,7 @@ const media = new MediaSession(prefs, {
     if (!recovering) send({ type: "recover" });
   },
 });
+const gpu = createGPU({ send, notify, media, prefs, refresh: render });
 const lens = createLens({ send, notify, media });
 const friends = createFriends({
   send,
@@ -84,6 +127,10 @@ const friends = createFriends({
   busy: () => !!socket,
   paired: () => paired,
   peerName: () => remote.name,
+  room: (text, mine) => chat.message(text, mine),
+  onRing: () => {
+    if (windowLink.readyState === 1) windowLink.send("ring");
+  },
 });
 function mix(fromInput = false) {
   for (const id of ["voice", "sound"]) {
@@ -99,6 +146,26 @@ const chat = createChat({
   send,
   notify,
   paired: () => paired,
+  async onMessage(text) {
+    const peer = friends.activePeer();
+    if (peer) {
+      try {
+        return await friends.history.queue(peer, text);
+      } catch {
+        notify("Couldn’t save the message. Check local storage.");
+        return false;
+      }
+    }
+    if (!send({ type: "chat", text })) {
+      notify("Connect or open a saved friend’s messages.");
+      return false;
+    }
+    chat.message(text, true);
+    return true;
+  },
+  pace: () => media.level,
+  contact: friends.activePeer,
+  onFile: (file, mine) => friends.history.file(file, mine),
   who: (mine) => (mine ? prefs.name || "You" : remote.name),
   panel,
 });
@@ -214,6 +281,7 @@ function disconnect(reason) {
   $("connect").disabled = false;
   $("connect").lastChild.textContent = "Join room";
   document.title = "Vesper";
+  gpu.close();
   media.close();
   chat.finish();
   chat.display();
@@ -261,6 +329,8 @@ function eventFromPeer(event) {
 }
 async function incoming(data) {
   if (typeof data !== "string") {
+    if (data.byteLength < 2) return;
+    if (new DataView(data).getUint16(0) === 65534) return gpu.receive(data);
     if (new DataView(data).getUint16(0) === 65535) {
       lens.receive(data);
       return;
@@ -270,6 +340,8 @@ async function incoming(data) {
   }
   const m = JSON.parse(data);
   switch (m.type) {
+    case "gpu":
+      return gpu.status(m);
     case "recovering":
       recovering = true;
       paired = false;
@@ -277,6 +349,7 @@ async function incoming(data) {
       remote = fresh();
       pace = 0;
       lens.reset();
+      gpu.close();
       media.close();
       chat.finish();
       notify("Reconnecting… Devices are off.");
@@ -338,6 +411,7 @@ async function incoming(data) {
 function connect(start) {
   if (socket) disconnect();
   // No previews are carried into a new call.
+  gpu.close();
   media.close();
   const ws = (socket = new WebSocket("ws://" + location.host + "/socket"));
   ws.binaryType = "arraybuffer";
@@ -414,6 +488,7 @@ $("join-pane").onsubmit = (e) => {
 $("hangup").onclick = () => disconnect("You left the call.");
 window.addEventListener("pagehide", () => {
   socket?.close();
+  gpu.close();
   media.close();
 });
 document.addEventListener("visibilitychange", () => {
@@ -449,7 +524,8 @@ function setVoice(id, on) {
   );
 }
 function render() {
-  const s = media.state,
+  const native = !!gpu.local;
+  const s = { ...media.state, screen: native || media.state.screen },
     tracks = media.tracks,
     rx = media.receivers;
   body.classList.toggle("paired", paired);
@@ -471,7 +547,12 @@ function render() {
       $(id).dataset.recovering = recovering ? "yes" : "";
     }
   $("pair").hidden =
-    !paired || s.screen || remote.screen || s.camera || remote.camera;
+    !paired ||
+    s.screen ||
+    remote.screen ||
+    gpu.remote ||
+    s.camera ||
+    remote.camera;
   $("talk").hidden = s.mic;
   $("invite").lastChild.textContent =
     socket && !paired ? "View invite" : "Invite a friend";
@@ -522,19 +603,31 @@ function render() {
   attach($("remote-cam"), remote.camera ? rx[1] : null);
   $("local-tile").hidden = !s.camera;
   $("remote-tile").hidden = !remote.camera;
-  const sharing = s.screen || remote.screen;
+  const sharing = s.screen || remote.screen || !!gpu.remote;
   $("media").hidden = !sharing && !s.camera && !remote.camera;
   $("media").classList.toggle("sharing", sharing);
   $("media").classList.toggle("preview", !paired && !sharing);
   $("viewer").hidden = !sharing;
   if (!sharing && document.fullscreenElement === $("viewer"))
     document.exitFullscreen().catch(() => {});
-  $("switch-screen").hidden = !(s.screen && remote.screen);
+  $("switch-screen").hidden = !(s.screen && (remote.screen || gpu.remote));
   if (!s.screen) localScreen = false;
-  if (!remote.screen) localScreen = true;
-  const displayTrack = sharing ? (localScreen ? tracks[2] : rx[2]) : null;
+  if (!remote.screen && !gpu.remote) localScreen = true;
+  if (gpu.remote && !s.screen) localScreen = false;
+  const displayTrack = sharing
+    ? localScreen
+      ? native
+        ? gpu.local === true
+          ? null
+          : gpu.local
+        : tracks[2]
+      : gpu.remote || rx[2]
+    : null;
   if ($("screen-video").srcObject?.getTracks()[0] !== displayTrack) resetZoom();
   attach($("screen-video"), displayTrack);
+  $("native-live").hidden = !(localScreen && native);
+  $("zoom").hidden = localScreen && native;
+  $("fullscreen").hidden = localScreen && native;
   $("screen-label").textContent =
     (localScreen
       ? paired
@@ -542,8 +635,12 @@ function render() {
         : "Local preview"
       : remote.name + "’s screen") +
     ((localScreen ? s.sound : remote.sound) ? " + audio" : "");
-  lens.render({ paired, remoteScreen: !!remote.screen, localScreen });
-  $("frame").hidden = !paired || !s.screen || !localScreen;
+  lens.render({
+    paired,
+    remoteScreen: !!remote.screen && !gpu.remote,
+    localScreen,
+  });
+  $("frame").hidden = native || !paired || !s.screen || !localScreen;
   metrics();
 }
 function resetZoom() {
@@ -620,6 +717,16 @@ async function toggle(i) {
   try {
     if (!paired && socket)
       return notify("Wait for your friend to connect before enabling media.");
+    if (i === 2) {
+      if (gpu.local) return await gpu.stop();
+      if (!media.state.screen && prefs.engine !== "browser") {
+        if (!paired)
+          return notify(
+            "Connect to a friend before sharing a Windows display.",
+          );
+        return await gpu.start();
+      }
+    }
     await media.toggle(i);
     if (!paired && media.tracks[i])
       notify(
@@ -642,7 +749,7 @@ async function toggle(i) {
 $("talk").onclick = () => $("mic").click();
 $("mic").onclick = () => toggle(0);
 $("cam").onclick = () => toggle(1);
-$("share").onclick = () => toggle(2);
+$("share").onclick = $("native-stop").onclick = () => toggle(2);
 
 function describe(d) {
   if (!d?.width) return "Waiting for video";
@@ -654,13 +761,30 @@ function describe(d) {
     (d.mbps != null ? " · " + d.mbps.toFixed(1) + " Mbps" : "")
   );
 }
+let gpuFrame = null;
+function sampleNative() {
+  const stats = gpu.stats;
+  if (gpu.local) {
+    const d = stats.sender;
+    $("native-sent").textContent =
+      ({ nvidia: "NVIDIA NVENC", amd: "AMD AMF", intel: "Intel Quick Sync" }[
+        prefs.engine
+      ] || "Hardware encoder") + (d ? " · Encoding " + describe(d) : "");
+  }
+  gpuFrame = gpu.received;
+  if (gpuFrame?.width) {
+    const { width, height, fps, mbps } = gpuFrame;
+    send({ type: "report", width, height, fps, mbps });
+  }
+}
 function metrics() {
   const stats = media.stats,
     src = media.tracks[2]?.getSettings();
-  const remoteFrame =
-    remote.screen &&
-    media.lastRemoteFrame &&
-    performance.now() - media.lastRemoteFrame < 5000
+  const remoteFrame = gpu.remote
+    ? gpuFrame
+    : remote.screen &&
+        media.lastRemoteFrame &&
+        performance.now() - media.lastRemoteFrame < 5000
       ? stats.in2
       : null;
   const delivered =
@@ -729,7 +853,12 @@ function metrics() {
       ["Captured", src.width + " × " + src.height],
       ["Friend receives", describe(delivered)],
     );
-  if (remote.screen)
+  if (gpu.local && gpu.stats.sender)
+    rows.push(
+      ["Hardware encoder", describe(gpu.stats.sender)],
+      ["Friend receives", describe(delivered)],
+    );
+  if (remote.screen || gpu.remote)
     rows.push(
       ["You receive", describe(remoteFrame)],
       ["Screen codec", remoteFrame?.codec || "Waiting"],
@@ -751,6 +880,7 @@ $("status").onclick = $("frame-stats").onclick = () => {
 };
 setInterval(() => {
   tickExpiry();
+  sampleNative();
   media
     .sample(remote.screen)
     .then(metrics)
@@ -758,15 +888,23 @@ setInterval(() => {
 }, 1000);
 
 $("preset").onclick = $("quality").onclick = () => {
-  for (const key of ["resolution", "rate", "priority"])
+  for (const key of ["resolution", "rate", "priority", "engine"])
     $(key).value = prefs[key];
+  $("engine").disabled = !!gpu.local;
+  $("engine").onchange();
   $("protect").checked = prefs.protect;
   $("share-sound").checked = prefs.shareSound;
   show("quality", "Screen quality");
 };
+$("engine").onchange = () => {
+  const native = $("engine").value !== "browser";
+  $("engine-info").hidden = !native;
+  $("share-sound").disabled = native;
+  $("priority").disabled = native;
+};
 $("quality-pane").onsubmit = async (e) => {
   e.preventDefault();
-  for (const key of ["resolution", "rate", "priority"])
+  for (const key of ["resolution", "rate", "priority", "engine"])
     prefs[key] = $(key).value;
   prefs.protect = $("protect").checked;
   prefs.shareSound = $("share-sound").checked;
@@ -848,6 +986,7 @@ $("settings-pane").onsubmit = async (e) => {
     );
   }
 };
+setupMic({ prefs, media, notify, save });
 if (prefs.speaker)
   setSpeakers().catch(() =>
     notify("Saved speakers unavailable. Using system output."),

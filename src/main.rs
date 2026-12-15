@@ -1,6 +1,9 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+#[cfg(windows)]
+mod desktop;
 mod files;
+mod gpu;
 mod media;
 mod phone;
 mod server;
@@ -89,18 +92,29 @@ async fn main() -> io::Result<()> {
     let addr = listener.local_addr()?;
     let url = format!("http://{addr}/");
     println!("Vesper is running at {url}");
+    #[cfg(windows)]
+    if open {
+        desktop::start();
+    }
     if open && let Err(err) = open_window(&url) {
+        #[cfg(windows)]
+        desktop::close();
         return Err(err);
     }
     let (windows, count) = watch::channel(0usize);
-    axum::serve(listener, server::router(addr, windows))
+    let result = axum::serve(listener, server::router(addr, windows))
         .with_graceful_shutdown(async move {
             tokio::select! {
                 _=tokio::signal::ctrl_c(), if !open=>{},
                 _=last_window_closed(count), if open=>{},
             }
         })
-        .await
+        .await;
+    #[cfg(windows)]
+    if open {
+        desktop::close();
+    }
+    result
 }
 
 #[cfg(test)]
