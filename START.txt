@@ -1,6 +1,6 @@
-Vesper 0.4.1   |   Windows x64 native preview
+Vesper 0.4.2   |   Windows x64 native preview
 
-Both people need 0.4.1. Close Vesper 0.3 and its browser window before
+Both people need 0.4.2. Close Vesper 0.3 and its browser window before
 opening this EXE. Your old contacts are kept separate. Pair again once.
 
 1. Open the EXE. It opens a Windows app. No separate Edge or FFmpeg download.
@@ -12,6 +12,9 @@ opening this EXE. Your old contacts are kept separate. Pair again once.
    You click Accept. Both microphones start off. Each person clicks Turn mic on.
 5. To avoid codes next time choose Add friend and have your friend accept
    the request. Both people need Vesper open to receive a saved call.
+
+Incoming calls play Dusk once. In Audio & profile, choose Preview to hear
+it, Silent for visual alerts only or Choose WAV for a custom sound.
 
 Share screen or camera opens a preview. Confirm the picture before it goes
 out. Only your microphone sends sound. The popup icon floats your friend's
@@ -26,4 +29,4 @@ selection, the in-call listen control, Windows microphone access for desktop
 apps and the Windows sound mixer. The Windows desktop preview is unsigned.
 Download only from the official Vesper release on GitHub.
 
-https://github.com/Kerim-Sabic/vesper/releases/tag/v0.4.1
+https://github.com/Kerim-Sabic/vesper/releases/tag/v0.4.2

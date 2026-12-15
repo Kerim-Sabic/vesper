@@ -68,6 +68,46 @@ impl Desk {
                         ui.label("Display name");
                         if ui.add(TextEdit::singleline(&mut self.prefs.name).desired_width(f32::INFINITY).char_limit(28)).changed(){self.persist();}
                         ui.separator();
+                        if self.call.phase==Phase::Home{
+                            ui.label("Incoming call sound");
+                            let custom = self.prefs.ringtone.is_some();
+                            let silent = self.prefs.silent_calls;
+                            let testing = self.demo_mic.as_ref().is_some_and(|d|!d.finished());
+                            ui.horizontal_wrapped(|ui|{
+                                if ui.selectable_label(!silent && !custom,"Dusk").clicked(){
+                                    self.bell.stop();
+                                    self.prefs.silent_calls=false;
+                                    self.prefs.ringtone=None;
+                                    self.sound=crate::ring::selected(&self.prefs);
+                                    self.persist();
+                                }
+                                if ui.selectable_label(silent,"Silent").clicked(){
+                                    self.bell.stop();
+                                    self.sound=None;
+                                    self.prefs.silent_calls=true;
+                                    self.persist();
+                                }
+                                if custom && ui.selectable_label(!silent,"Custom").clicked(){
+                                    self.bell.stop();
+                                    self.prefs.silent_calls=false;
+                                    self.sound=crate::ring::selected(&self.prefs);
+                                    self.persist();
+                                }
+                            });
+                            ui.horizontal_wrapped(|ui|{
+                                if ui.add_enabled(!testing && self.sound.is_some(),Button::new("Preview")).clicked(){
+                                    self.bell.play(self.sound.as_ref());
+                                }
+                                if ui.button("Choose WAV").clicked()&&!self.prefs.isolated&&let Some(path)=rfd::FileDialog::new().add_filter("PCM WAV", &["wav"]).pick_file(){
+                                    match crate::ring::load(&path) {
+                                        Ok(sound)=>{self.bell.stop();self.sound=Some(sound);self.prefs.silent_calls=false;self.prefs.ringtone=Some(path);self.persist();}
+                                        Err(e)=>self.say(e.to_string()),
+                                    }
+                                }
+                            });
+                            if custom && !silent && self.sound.is_none(){hint(ui,"Sound unavailable. Choose another WAV or select Dusk.",t);}
+                            ui.separator();
+                        }
                         ui.add_enabled_ui(!self.call.mic&&self.demo_mic.as_ref().is_none_or(|d|d.finished()),|ui|devices(ui,"Microphone",&mut self.prefs.input,&self.devices.0));
                         if prev!=self.prefs.input{self.persist();}
                         if self.call.mic{
@@ -95,22 +135,6 @@ impl Desk {
                             self.persist();
                         }
                         ui.separator();
-                        if self.call.phase==Phase::Home{
-                            ui.label("Incoming call sound");
-                            ui.horizontal_wrapped(|ui|{
-                                if ui.button("Choose WAV").clicked()&&!self.prefs.isolated&&let Some(path)=rfd::FileDialog::new().add_filter("PCM WAV", &["wav"]).pick_file(){
-                                    match crate::ring::load(&path) {
-                                        Ok(sound)=>{self.bell.stop();self.sound=Some(sound);self.prefs.ringtone=Some(path);self.persist();}
-                                        Err(e)=>self.say(e.to_string()),
-                                    }
-                                }
-                                if self.sound.is_some(){
-                                    if ui.button("Preview").clicked()&&self.demo_mic.is_none(){self.bell.play(self.sound.as_ref());}
-                                    if ui.button("Silence").clicked(){self.bell.stop();self.sound=None;self.prefs.ringtone=None;self.persist();}
-                                }else{hint(ui,"Silent",t);}
-                            });
-                            ui.separator();
-                        }
                         ui.label("Screen detail");
                         ui.horizontal_wrapped(|ui|{
                             for (h,label) in [(720,"720p"),(1080,"1080p"),(1440,"1440p"),(2160,"4K")]{

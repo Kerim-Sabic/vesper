@@ -32,6 +32,7 @@ pub struct Settings {
     pub output: Option<String>,
     pub volume: f32,
     pub ringtone: Option<PathBuf>,
+    pub silent_calls: bool,
     pub secret: [u8; 32],
     pub people: Vec<Contact>,
     #[serde(skip)]
@@ -51,6 +52,7 @@ impl Default for Settings {
             output: None,
             volume: 1.,
             ringtone: None,
+            silent_calls: false,
             secret: crate::invite::random(),
             people: vec![],
             isolated: false,

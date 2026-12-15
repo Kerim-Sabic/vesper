@@ -1,7 +1,7 @@
 1 ICON "design/vesper.ico"
 1 VERSIONINFO
- FILEVERSION 0,4,1,0
- PRODUCTVERSION 0,4,1,0
+ FILEVERSION 0,4,2,0
+ PRODUCTVERSION 0,4,2,0
  FILEOS 0x40004L
  FILETYPE 0x1L
 BEGIN
@@ -10,11 +10,11 @@ BEGIN
   BLOCK "040904B0"
   BEGIN
    VALUE "FileDescription", "Vesper Private Calls\0"
-   VALUE "FileVersion", "0.4.1\0"
+   VALUE "FileVersion", "0.4.2\0"
    VALUE "InternalName", "vesper\0"
    VALUE "OriginalFilename", "Vesper.exe\0"
    VALUE "ProductName", "Vesper\0"
-   VALUE "ProductVersion", "0.4.1\0"
+   VALUE "ProductVersion", "0.4.2\0"
   END
  END
  BLOCK "VarFileInfo"

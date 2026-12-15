@@ -1,7 +1,7 @@
 param(
     [Parameter(Mandatory=$true)][string]$Exe,
     [string]$Output = "checks\native-$([guid]::NewGuid().ToString('N').Substring(0,8))",
-    [string[]]$Scenes = @("dark", "light", "small", "small-dark", "join", "small-join", "settings"),
+    [string[]]$Scenes = @("dark", "light", "small", "small-dark", "join", "small-join", "settings", "small-settings"),
     [switch]$SkipCall
 )
 $ErrorActionPreference = 'Stop'

@@ -28,7 +28,7 @@ pub fn options() -> Result<Option<Check>> {
     let mode = args.next().unwrap_or_default();
     let size = match mode.as_str() {
         "dark" | "light" | "join" | "settings" => [1140., 740.],
-        "small" | "small-dark" | "small-join" => [440., 610.],
+        "small" | "small-dark" | "small-join" | "small-settings" => [440., 610.],
         "host" => [1050., 674.],
         "guest" => [914., 624.],
         _ => anyhow::bail!("Unknown check"),
@@ -132,7 +132,7 @@ impl Check {
     pub fn configure(&self, p: &mut Settings) {
         p.night = !matches!(
             self.mode.as_str(),
-            "light" | "small" | "small-join" | "guest"
+            "light" | "small" | "small-join" | "small-settings" | "guest"
         );
         p.name = if self.mode == "guest" {
             "Robin"
@@ -157,11 +157,21 @@ impl Check {
                 if self.mode.ends_with("join") {
                     a.open(Pane::Join);
                 }
-                if self.mode == "settings" {
+                if self.mode.ends_with("settings") {
+                    // Exercise decline and remote disconnect without opening speakers.
+                    a.handle(Notice::Knock("Alex".into()), ctx);
+                    assert!(a.bell.armed());
+                    a.answer(false);
+                    assert!(!a.bell.armed());
+                    a.handle(Notice::Knock("Alex".into()), ctx);
+                    assert!(a.bell.armed());
+                    a.handle(Notice::Closed("Caller left".into()), ctx);
+                    assert!(!a.bell.armed());
+                    a.toast = None;
                     a.open(Pane::Settings);
                 }
             }
-            if self.begin.elapsed().as_millis() > 490 && self.step >= 13 && snap(ctx, &self.mode) {
+            if self.begin.elapsed().as_millis() > 800 && self.step >= 30 && snap(ctx, &self.mode) {
                 ctx.send_viewport_cmd(ViewportCommand::Close);
             }
             return;
@@ -189,9 +199,12 @@ impl Check {
             }
         }
         if host && a.call.phase == Phase::Incoming && snap(ctx, "incoming") {
+            assert!(a.bell.armed());
             a.answer(true);
+            assert!(!a.bell.armed());
         }
         if a.call.phase == Phase::Live {
+            assert!(!a.bell.armed());
             if self.frames == 0 {
                 assert!(!a.call.mic && a.call.cap.is_none() && a.call.voice.is_none());
                 a.call.draft = if host {

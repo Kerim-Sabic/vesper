@@ -1,8 +1,8 @@
 # Vesper for Windows
 
-[**Download Vesper 0.4.1 · Windows x64 EXE**](https://github.com/Kerim-Sabic/vesper/releases/download/v0.4.1/Vesper-0.4.1-Windows-x64.exe) · [ZIP](https://github.com/Kerim-Sabic/vesper/releases/download/v0.4.1/Vesper-0.4.1-Windows-x64.zip) · [Checksums](https://github.com/Kerim-Sabic/vesper/releases/download/v0.4.1/SHA256SUMS.txt)
+[**Download Vesper 0.4.2 · Windows x64 EXE**](https://github.com/Kerim-Sabic/vesper/releases/download/v0.4.2/Vesper-0.4.2-Windows-x64.exe) · [ZIP](https://github.com/Kerim-Sabic/vesper/releases/download/v0.4.2/Vesper-0.4.2-Windows-x64.zip) · [Checksums](https://github.com/Kerim-Sabic/vesper/releases/download/v0.4.2/SHA256SUMS.txt)
 
-One-to-one voice, video, screen sharing, messages and files in a portable Rust app. Both people need **0.4.1**. This native preview opens a Windows window directly. It has no Edge, WebView or FFmpeg requirement. The EXE is unsigned.
+One-to-one voice, video, screen sharing, messages and files in a portable Rust app. Both people need **0.4.2**. This native preview opens a Windows window directly. It has no Edge, WebView or FFmpeg requirement. The EXE is unsigned.
 
 ![Vesper's native Windows lobby](docs/native-lobby.png)
 
@@ -21,7 +21,7 @@ One-to-one voice, video, screen sharing, messages and files in a portable Rust a
 - Float incoming video above other windows. Choose picture-in-picture, side-by-side or focus from the layout button. Esc exits fullscreen.
 - **Chat → Send file** starts a consent-based transfer. Save to a new filename. Transfers stream to disk and verify SHA-256. After an interrupted transfer, send the same file and choose the same destination to resume. Changed partial content causes a fresh transfer. Search messages and attachment entries in Chat. Right-click a message for reactions.
 - The tray icon restores the app. When available, Ctrl + Alt + Shift with M toggles mute, H hangs up, and V shows the app.
-- Incoming calls have a visual alert. You can choose a short 16-bit PCM WAV in settings. It plays once and stops on answer or dismissal. Call audio never uses this file.
+- Incoming calls play **Dusk**, a two-second chime generated with ElevenLabs and embedded in the EXE. It plays once and stops on answer or dismissal. In **Audio & profile → Incoming call sound**, select **Preview**, **Silent**, or **Choose WAV** for your own 16-bit PCM file. Existing custom sounds are preserved. Profiles without a custom WAV start with Dusk in this version. No ElevenLabs account or network request is needed for playback.
 
 ## Scope of this preview
 

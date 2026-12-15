@@ -131,17 +131,10 @@ impl Desk {
             desktop::start();
             desktop::subscribe()
         };
-        let sound = if prefs.isolated {
-            None
-        } else {
-            prefs
-                .ringtone
-                .as_deref()
-                .and_then(|p| crate::ring::load(p).ok())
-        };
+        let sound = crate::ring::selected(&prefs);
         let mut app = Self {
             sound,
-            bell: Default::default(),
+            bell: crate::ring::Bell::new(prefs.isolated),
             cover,
             prefs,
             call: Call::default(),
@@ -327,8 +320,8 @@ impl Desk {
                 self.call.phase = Phase::Incoming;
                 self.call.code.clear();
                 self.pane = Pane::None;
+                self.bell.play(self.sound.as_ref());
                 if !self.prefs.isolated {
-                    self.bell.play(self.sound.as_ref());
                     desktop::command("ring");
                     ctx.send_viewport_cmd(ViewportCommand::RequestUserAttention(
                         UserAttentionType::Informational,

@@ -6,6 +6,18 @@ use std::sync::Arc;
 use windows_sys::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT};
 
 const MAX: usize = 6 * 48_000 * 4 + 44;
+const DUSK: &[u8] = include_bytes!("../../assets/audio/vesper-dusk.wav");
+
+pub fn selected(prefs: &crate::profile::Settings) -> Option<Arc<[u8]>> {
+    if prefs.silent_calls || prefs.load_failed {
+        return None;
+    }
+    match &prefs.ringtone {
+        Some(path) if !prefs.isolated => load(path).ok(),
+        Some(_) => None,
+        None => Some(Arc::from(DUSK)),
+    }
+}
 fn validate(data: &[u8]) -> Result<()> {
     ensure!(
         (45..=MAX).contains(&data.len()),
@@ -66,14 +78,27 @@ pub fn load(path: &Path) -> Result<Arc<[u8]>> {
 #[derive(Default)]
 pub struct Bell {
     active: Option<Arc<[u8]>>,
+    isolated: bool,
 }
 impl Bell {
+    pub fn new(isolated: bool) -> Self {
+        Self {
+            active: None,
+            isolated,
+        }
+    }
+    pub fn armed(&self) -> bool {
+        self.active.is_some()
+    }
     pub fn play(&mut self, data: Option<&Arc<[u8]>>) {
         self.stop();
         let Some(wav) = data else { return };
         // The heap allocation lives until PlaySoundW is stopped, even when
         // the settings panel replaces the selected file in the meantime.
         self.active = Some(wav.clone());
+        if self.isolated {
+            return;
+        }
         unsafe {
             PlaySoundW(
                 wav.as_ptr().cast(),
@@ -83,12 +108,12 @@ impl Bell {
         }
     }
     pub fn stop(&mut self) {
-        if self.active.is_some() {
+        if self.active.is_some() && !self.isolated {
             unsafe {
                 PlaySoundW(std::ptr::null(), std::ptr::null_mut(), 0);
             }
-            self.active = None;
         }
+        self.active = None;
     }
 }
 impl Drop for Bell {
@@ -99,6 +124,27 @@ impl Drop for Bell {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn built_in_chime_has_headroom_and_silent_edges() {
+        validate(DUSK).unwrap();
+        assert_eq!(DUSK.len(), 44 + 44100 * 4 * 2);
+        let samples: Vec<i16> = DUSK[44..]
+            .chunks_exact(2)
+            .map(|s| i16::from_le_bytes([s[0], s[1]]))
+            .collect();
+        assert_eq!(samples[..2], [0, 0]);
+        assert_eq!(samples[samples.len() - 2..], [0, 0]);
+        let peak = samples.iter().map(|s| s.unsigned_abs()).max().unwrap();
+        assert!((8000..=9500).contains(&peak));
+    }
+    #[test]
+    fn default_and_silent_choice_survive_restart() {
+        let mut p: crate::profile::Settings = serde_json::from_str(r#"{"ringtone":null}"#).unwrap();
+        assert_eq!(selected(&p).as_deref(), Some(DUSK));
+        p.silent_calls = true;
+        let p = serde_json::from_slice(&serde_json::to_vec(&p).unwrap()).unwrap();
+        assert!(selected(&p).is_none());
+    }
     #[test]
     fn validate_short_wave() {
         let mut data=b"RIFF\x26\x00\x00\x00WAVEfmt \x10\x00\x00\x00\x01\x00\x01\x00\x40\x1f\x00\x00\x80\x3e\x00\x00\x02\x00\x10\x00data\x02\x00\x00\x00\x00\x00".to_vec();
