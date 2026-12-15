@@ -1,6 +1,6 @@
-Vesper 0.4.0   |   Windows x64 native preview
+Vesper 0.4.1   |   Windows x64 native preview
 
-Both people need 0.4.0. Close Vesper 0.3 and its browser window before
+Both people need 0.4.1. Close Vesper 0.3 and its browser window before
 opening this EXE. Your old contacts are kept separate. Pair again once.
 
 1. Open the EXE. It opens a Windows app. No separate Edge or FFmpeg download.
@@ -26,4 +26,4 @@ selection, the in-call listen control, Windows microphone access for desktop
 apps and the Windows sound mixer. The Windows desktop preview is unsigned.
 Download only from the official Vesper release on GitHub.
 
-https://github.com/Kerim-Sabic/vesper/releases/tag/v0.4.0
+https://github.com/Kerim-Sabic/vesper/releases/tag/v0.4.1

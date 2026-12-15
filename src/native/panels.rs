@@ -308,7 +308,7 @@ impl Desk {
                             ui.label(RichText::new(clip(&f.name, 29)).font(medium(14.)))
                                 .on_hover_text(&f.name);
                             hint(ui, &format!("{}   ·   {}", bytes(f.size), f.status), t);
-                            if !f.finished {
+                            if !f.finished && !f.verifying {
                                 if f.accepted {
                                     ui.add(
                                         ProgressBar::new((f.bytes as f32) / (f.size.max(1) as f32))

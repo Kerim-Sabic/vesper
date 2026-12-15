@@ -1,8 +1,8 @@
 # Vesper for Windows
 
-[**Download Vesper 0.4.0 · Windows x64 EXE**](https://github.com/Kerim-Sabic/vesper/releases/download/v0.4.0/Vesper-0.4.0-Windows-x64.exe) · [ZIP](https://github.com/Kerim-Sabic/vesper/releases/download/v0.4.0/Vesper-0.4.0-Windows-x64.zip) · [Checksums](https://github.com/Kerim-Sabic/vesper/releases/download/v0.4.0/SHA256SUMS.txt)
+[**Download Vesper 0.4.1 · Windows x64 EXE**](https://github.com/Kerim-Sabic/vesper/releases/download/v0.4.1/Vesper-0.4.1-Windows-x64.exe) · [ZIP](https://github.com/Kerim-Sabic/vesper/releases/download/v0.4.1/Vesper-0.4.1-Windows-x64.zip) · [Checksums](https://github.com/Kerim-Sabic/vesper/releases/download/v0.4.1/SHA256SUMS.txt)
 
-One-to-one voice, video, screen sharing, messages and files in a portable Rust app. Both people need **0.4.0**. This native preview opens a Windows window directly. It has no Edge, WebView or FFmpeg requirement. The EXE is unsigned.
+One-to-one voice, video, screen sharing, messages and files in a portable Rust app. Both people need **0.4.1**. This native preview opens a Windows window directly. It has no Edge, WebView or FFmpeg requirement. The EXE is unsigned.
 
 ![Vesper's native Windows lobby](docs/native-lobby.png)
 

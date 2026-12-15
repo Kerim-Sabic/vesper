@@ -1,4 +1,4 @@
-Vesper 0.4.0  |  Third-party notices
+Vesper 0.4.1  |  Third-party notices
 From the locked Windows dependency graph, including build tools and bundled fonts.
 The per-package license identifiers below also cover packages offered under more than one license.
 

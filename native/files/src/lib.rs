@@ -62,6 +62,9 @@ pub enum Command {
 
 #[derive(Debug)]
 pub enum Event {
+    Verifying {
+        id: String,
+    },
     Offer {
         id: String,
         name: String,
@@ -394,6 +397,13 @@ impl Session {
 
     // ---------- local commands ----------
     async fn command(&mut self, c: Command) -> Result<()> {
+        // End and Cancel share an ordered stream. Once End is queued there
+        // is no way to retract it. Keep the digest until Done arrives.
+        if let Command::Cancel(id) | Command::Pause(id) | Command::Resume(id) = &c
+            && self.sending.get(id).is_some_and(|t| t.ended)
+        {
+            return Ok(());
+        }
         match c {
             Command::Send(path) => self.start(path).await,
             Command::Accept(id, dest) => self.accept(id, dest).await,
@@ -1093,6 +1103,7 @@ impl Session {
                         id: id.clone(),
                         sha,
                     })?;
+                    self.emit(Event::Verifying { id: id.clone() }).await;
                     return Ok(());
                 }
                 continue;
@@ -1205,6 +1216,68 @@ pub async fn run(
 #[cfg(test)]
 mod unit {
     use super::*;
+    #[tokio::test]
+    async fn late_cancel_preserves_verification_result() {
+        for accepted in [true, false] {
+            let (net, mut frames) = mpsc::unbounded_channel();
+            let (out, mut events) = mpsc::channel(8);
+            let mut session = Session {
+                net,
+                out,
+                inner: mpsc::unbounded_channel().0,
+                sending: HashMap::new(),
+                receiving: HashMap::new(),
+                turn: 0,
+            };
+            session
+                .start(Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml"))
+                .await
+                .unwrap();
+            let Event::Offer { id, .. } = events.recv().await.unwrap() else {
+                panic!()
+            };
+            frames.try_recv().unwrap();
+            let t = session.sending.get_mut(&id).unwrap();
+            t.running = true;
+            t.hash.update(b"test");
+            t.size = 4;
+            t.acked = 4;
+            t.sent = 4;
+            let sha = hex(&t.hash.clone().finalize());
+            session.pump().await.unwrap();
+            frames.try_recv().unwrap();
+            assert!(session.sending[&id].ended);
+            assert!(matches!(events.try_recv(),Ok(Event::Verifying{id:i}) if i==id));
+            session.command(Command::Cancel(id.clone())).await.unwrap();
+            assert!(
+                frames.try_recv().is_err(),
+                "cancel sent after the final digest"
+            );
+            assert!(session.sending.contains_key(&id));
+            session
+                .remote(Msg::Done {
+                    id: id.clone(),
+                    ok: accepted,
+                    sha: sha.clone(),
+                })
+                .await
+                .unwrap();
+            let mut terminal = vec![];
+            while let Ok(e) = events.try_recv() {
+                match e {
+                    Event::Done { id: i, sha256 } if i == id && sha256 == sha => {
+                        terminal.push(true)
+                    }
+                    Event::Failed { id: i, reason } if i == id => {
+                        assert_ne!(reason, "Cancelled");
+                        terminal.push(false);
+                    }
+                    _ => (),
+                }
+            }
+            assert_eq!(terminal, vec![accepted]);
+        }
+    }
     #[test]
     fn names_and_frames() {
         for bad in ["", "a/b", "..", "C:x", "a\\b", "x\u{202e}y", "a\0"] {

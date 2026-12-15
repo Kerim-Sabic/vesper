@@ -20,7 +20,7 @@ try {
             cargo test --release --manifest-path "native/$part/Cargo.toml" -- --test-threads=1
             if ($LASTEXITCODE) {throw "$part tests failed"}
         }
-        & .\tests\native-check.ps1 -Exe .\dist\native-0.4.0\Vesper-0.4.0-Windows-x64.exe
+        & .\tests\native-check.ps1 -Exe .\dist\native-0.4.1\Vesper-0.4.1-Windows-x64.exe
     }
 } finally {
     $env:CARGO_BUILD_TARGET=$oldTarget

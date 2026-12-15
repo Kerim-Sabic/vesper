@@ -52,6 +52,7 @@ struct Transfer {
     status: String,
     accepted: bool,
     finished: bool,
+    verifying: bool,
 }
 #[derive(Default)]
 struct Call {
@@ -484,11 +485,18 @@ impl Desk {
                     },
                     accepted: mine,
                     finished: false,
+                    verifying: false,
                 });
                 self.call.chat = true;
             }
-            FileEvent::Progress { id, bytes } => {
+            FileEvent::Verifying { id } => {
                 if let Some(f) = files.iter_mut().find(|f| f.id == id) {
+                    f.verifying = true;
+                    f.status = "Sent · Waiting for verification".into();
+                }
+            }
+            FileEvent::Progress { id, bytes } => {
+                if let Some(f) = files.iter_mut().find(|f| f.id == id && !f.verifying) {
                     f.bytes = bytes;
                     f.status = format!(
                         "{:.0}% transferred",
@@ -497,7 +505,7 @@ impl Desk {
                 }
             }
             FileEvent::Paused { id, paused } => {
-                if let Some(f) = files.iter_mut().find(|f| f.id == id) {
+                if let Some(f) = files.iter_mut().find(|f| f.id == id && !f.verifying) {
                     f.paused = paused;
                     f.status = if paused { "Paused" } else { "Resuming" }.into();
                 }
